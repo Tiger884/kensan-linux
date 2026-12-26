@@ -1,0 +1,9 @@
+include "/usr/share/nano/*.nanorc"
+set linenumbers
+set indicator
+set tabsize 4
+set titlecolor bold,white,cyan
+set statuscolor bold,white,black
+set numbercolor cyan
+set keycolor bold,cyan
+set functioncolor white

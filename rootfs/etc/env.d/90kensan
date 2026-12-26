@@ -1,0 +1,3 @@
+EDITOR="/usr/bin/nano"
+PAGER="/usr/bin/less"
+LESS="-R -i -M -W --shift 5"

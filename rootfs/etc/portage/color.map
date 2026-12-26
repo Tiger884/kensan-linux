@@ -1,0 +1,14 @@
+# /etc/portage/color.map — Kensan Linux 0.0.1
+GOOD = teal bold
+INFORM = teal
+HILITE = white bold
+BRACKET = darkgray bold
+WARN = yellow bold
+BAD = red bold
+MERGE_LIST_PROGRESS = teal bold
+PKG_MERGE = teal
+PKG_MERGE_SYSTEM = teal bold
+PKG_MERGE_WORLD = white bold
+PKG_BINARY_MERGE = blue
+PKG_BINARY_MERGE_WORLD = blue bold
+PROMPT_CHOICE_DEFAULT = teal bold

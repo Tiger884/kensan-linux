@@ -1,6 +1,1 @@
-NAME="Kensan Linux"
-PRETTY_NAME="Kensan Linux"
-ID=kensan
-ID_LIKE=gentoo
-VERSION_ID="0.0.1"
-HOME_URL="https://kensanlinux.org/"
+../usr/lib/os-release
