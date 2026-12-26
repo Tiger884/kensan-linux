@@ -1,0 +1,3 @@
+*.img
+stage3*.tar.*
+.directory
