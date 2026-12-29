@@ -29,7 +29,7 @@ RDEPEND="
 	>=gui-apps/sddm-gentoo-config-0-r2[kwin,-systemd]
 	gui-libs/display-manager-init
 
-	media-libs/mesa[llvm,opengl,proprietary-codecs,vaapi,vulkan,wayland,X,zstd]
+	media-libs/mesa[opengl,proprietary-codecs,vulkan,wayland,zstd]
 	media-video/pipewire[bluetooth,elogind,pipewire-alsa,sound-server]
 	media-video/wireplumber[elogind,-system-service,-systemd]
 
@@ -45,7 +45,7 @@ RDEPEND="
 	sys-fs/ntfs3g
 
 	net-dns/avahi[mdnsresponder-compat]
-	net-print/cups[acl,dbus,pam,usb,zeroconf,-systemd]
+	net-print/cups[acl,dbus,pam,usb,-systemd]
 	net-print/cups-filters
 	net-print/cups-meta
 	x11-misc/xdg-user-dirs

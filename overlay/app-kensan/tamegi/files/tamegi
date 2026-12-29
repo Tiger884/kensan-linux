@@ -331,8 +331,11 @@ def _check_desktop_hygiene(ctx: KensanContext) -> dict[str, Any]:
     envd_file = Path("/etc/env.d/90kensan-xdg")
     xdg_cfg = os.environ.get("XDG_CONFIG_DIRS", "") or _read_envd_var(envd_file, "XDG_CONFIG_DIRS")
     xdg_data = os.environ.get("XDG_DATA_DIRS", "") or _read_envd_var(envd_file, "XDG_DATA_DIRS")
-    if "/usr/share/kensan-defaults/xdg" not in xdg_cfg.split(":"):
+    cfg_parts = xdg_cfg.split(":") if xdg_cfg else []
+    if "/usr/share/kensan-defaults/xdg" not in cfg_parts:
         issues.append("XDG_CONFIG_DIRS is missing /usr/share/kensan-defaults/xdg (run 'env-update').")
+    elif "/etc/xdg" in cfg_parts and cfg_parts.index("/usr/share/kensan-defaults/xdg") > cfg_parts.index("/etc/xdg"):
+        issues.append("/usr/share/kensan-defaults/xdg must precede /etc/xdg in XDG_CONFIG_DIRS so Kensan defaults override upstream /etc/xdg/kcm-about-distrorc.")
     data_parts = xdg_data.split(":") if xdg_data else []
     if "/usr/share/kensan-defaults/share" not in data_parts:
         issues.append("XDG_DATA_DIRS is missing /usr/share/kensan-defaults/share (run 'env-update').")
