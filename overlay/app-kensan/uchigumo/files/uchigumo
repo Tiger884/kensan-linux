@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""uchigumo — Kensan Linux CPU flag profiler (flags) and optional benchmark runner (bench)."""
+
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import re
+import sys
+from typing import Any
+
+from kensan_lib import (
+    KensanContext,
+    KensanError,
+    add_common_arguments,
+    build_context,
+    remove_dropin,
+    require_tool,
+    run_capture,
+    run_cli,
+    run_interactive,
+    which_tool,
+    write_dropin,
+)
+
+CPU_FLAGS_DROPIN = Path("/etc/portage/package.use/00-uchigumo-cpu-flags")
+
+
+def _detect_cpu_summary() -> dict[str, Any]:
+    model = "Unknown CPU"
+    vendor = "Unknown"
+    threads = os.cpu_count() or 1
+    cpuinfo = Path("/proc/cpuinfo")
+    if cpuinfo.is_file():
+        for line in cpuinfo.read_text(encoding="utf-8", errors="replace").splitlines():
+            if ":" not in line:
+                continue
+            k, v = (part.strip() for part in line.split(":", 1))
+            if k == "model name" and model == "Unknown CPU":
+                model = v
+            elif k == "vendor_id" and vendor == "Unknown":
+                vendor = v
+    return {"model": model, "vendor": vendor, "threads": threads}
+
+
+def _detect_cpuid_flags(ctx: KensanContext) -> list[str]:
+    binary = require_tool("cpuid2cpuflags", "app-portage/cpuid2cpuflags")
+    res = run_capture(ctx, [binary], strip_codes=True)
+    if res.returncode != 0:
+        raise KensanError(f"cpuid2cpuflags failed (rc={res.returncode}): {res.stderr.strip()}")
+    # Typical output: "CPU_FLAGS_X86: aes avx avx2 ..."
+    raw = res.stdout.strip()
+    if ":" in raw:
+        _, raw = raw.split(":", 1)
+    return sorted(flag for flag in raw.split() if flag)
+
+
+def _detect_march_flags(ctx: KensanContext) -> str:
+    binary = require_tool("resolve-march-native", "app-misc/resolve-march-native")
+    res = run_capture(ctx, [binary], strip_codes=True)
+    if res.returncode != 0:
+        raise KensanError(
+            f"resolve-march-native failed (rc={res.returncode}): {res.stderr.strip() or res.stdout.strip()}"
+        )
+    # Collapse whitespace into a clean single-line GCC flag string.
+    return " ".join(res.stdout.split())
+
+
+def _read_current_portage_vars(ctx: KensanContext) -> dict[str, str]:
+    values = {"CFLAGS": "", "CXXFLAGS": "", "CPU_FLAGS_X86": "", "MAKEOPTS": ""}
+    if which_tool("portageq"):
+        for var in tuple(values):
+            res = run_capture(ctx, ["portageq", "envvar", var])
+            if res.returncode == 0:
+                values[var] = " ".join(res.stdout.split())
+
+    # Also check existing drop-in if portageq did not reflect package.use wildcard CPU_FLAGS_X86.
+    if not values["CPU_FLAGS_X86"] and CPU_FLAGS_DROPIN.is_file():
+        for line in CPU_FLAGS_DROPIN.read_text(encoding="utf-8", errors="replace").splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            if "CPU_FLAGS_X86:" in stripped:
+                _, rhs = stripped.split("CPU_FLAGS_X86:", 1)
+                values["CPU_FLAGS_X86"] = " ".join(rhs.split())
+                break
+
+    # Fallback parse of /etc/portage/make.conf for CFLAGS if portageq wasn't available.
+    make_conf = Path("/etc/portage/make.conf")
+    if not values["CFLAGS"] and make_conf.is_file():
+        text = make_conf.read_text(encoding="utf-8", errors="replace")
+        for var in ("CFLAGS", "CXXFLAGS", "CPU_FLAGS_X86", "MAKEOPTS"):
+            m = re.search(rf'^\s*{var}\s*=\s*"([^"]*)"', text, flags=re.MULTILINE)
+            if m and not values[var]:
+                values[var] = " ".join(m.group(1).split())
+    return values
+
+
+def cmd_flags(ctx: KensanContext, args: argparse.Namespace) -> int:
+    if getattr(args, "reset", False):
+        removed = remove_dropin(ctx, CPU_FLAGS_DROPIN)
+        if ctx.json_mode:
+            ctx.emit_json({
+                "tool": "uchigumo",
+                "action": "flags",
+                "reset": True,
+                "pretend": ctx.pretend,
+                "dropin": str(CPU_FLAGS_DROPIN),
+                "removed": removed,
+            })
+        elif not removed and not ctx.pretend:
+            ctx.info(f"Drop-in '{CPU_FLAGS_DROPIN}' was already absent.")
+        return 0
+
+    cpu = _detect_cpu_summary()
+    detected_flags = _detect_cpuid_flags(ctx)
+    march_expanded = _detect_march_flags(ctx)
+    current = _read_current_portage_vars(ctx)
+
+    current_flags = sorted(f for f in current["CPU_FLAGS_X86"].split() if f)
+    missing_flags = sorted(set(detected_flags) - set(current_flags))
+    extra_flags = sorted(set(current_flags) - set(detected_flags))
+
+    recommended_cflags = f"{march_expanded} -O2 -pipe".strip()
+    dropin_line = f"*/* CPU_FLAGS_X86: {' '.join(detected_flags)}"
+
+    applied = False
+    if getattr(args, "apply", False):
+        applied = write_dropin(
+            ctx,
+            CPU_FLAGS_DROPIN,
+            ["", "# Hardware-detected x86 instruction set flags", dropin_line],
+            force=getattr(args, "force", False),
+        )
+
+    payload: dict[str, Any] = {
+        "tool": "uchigumo",
+        "action": "flags",
+        "pretend": ctx.pretend,
+        "cpu": cpu,
+        "cpu_flags_x86": {
+            "detected": detected_flags,
+            "current": current_flags,
+            "missing_in_config": missing_flags,
+            "unsupported_in_config": extra_flags,
+            "dropin_path": str(CPU_FLAGS_DROPIN),
+            "dropin_entry": dropin_line,
+            "applied": applied,
+        },
+        "compiler": {
+            "current_cflags": current["CFLAGS"],
+            "current_cxxflags": current["CXXFLAGS"],
+            "resolved_march_native": march_expanded,
+            "recommended_cflags": recommended_cflags,
+            "policy": "Conservative Gentoo baseline (-O2 -pipe); global -O3/LTO intentionally omitted.",
+        },
+    }
+
+    if ctx.json_mode:
+        ctx.emit_json(payload)
+        return 0
+
+    ctx.section("Hardware & Toolchain Profile (uchigumo flags)")
+    ctx.kv("Processor", f"{cpu['model']} ({cpu['vendor']}, {cpu['threads']} threads)")
+    ctx.kv("Detected CPU_FLAGS_X86", " ".join(detected_flags) or "(none)")
+    ctx.kv("Active CPU_FLAGS_X86", " ".join(current_flags) or "(unconfigured)")
+    if missing_flags:
+        ctx.kv("Unenabled HW flags (+)", " ".join(missing_flags))
+    if extra_flags:
+        ctx.warn(f"Configured flags not supported by host CPU (-): {' '.join(extra_flags)}")
+    if not missing_flags and not extra_flags and current_flags:
+        ctx.ok("Active CPU_FLAGS_X86 matches host CPU capabilities.")
+
+    ctx.section("Portable GCC Optimization Recommendation")
+    ctx.kv("Current CFLAGS", current["CFLAGS"] or "(unset)")
+    ctx.kv("Resolved -march=native", march_expanded)
+    ctx.kv("Recommended CFLAGS", f'"{recommended_cflags}"')
+    ctx.info("Policy: -O2 -pipe baseline preserved; avoid global -O3/LTO in make.conf.")
+
+    if not getattr(args, "apply", False) and (missing_flags or extra_flags or not CPU_FLAGS_DROPIN.exists()):
+        ctx.info(f"Tip: run 'uchigumo flags --apply' to write {CPU_FLAGS_DROPIN}.")
+
+    return 0
+
+
+def _read_dmi_summary(ctx: KensanContext) -> str:
+    if os.geteuid() == 0 and which_tool("dmidecode"):
+        res = run_capture(ctx, ["dmidecode", "-s", "system-product-name"], strip_codes=True)
+        prod = res.stdout.strip()
+        if res.returncode == 0 and prod:
+            return prod
+    sys_vendor = Path("/sys/class/dmi/id/sys_vendor")
+    prod_name = Path("/sys/class/dmi/id/product_name")
+    parts = []
+    for p in (sys_vendor, prod_name):
+        if p.is_file():
+            try:
+                val = p.read_text(encoding="utf-8", errors="replace").strip()
+                if val:
+                    parts.append(val)
+            except OSError:
+                pass
+    return " ".join(parts) if parts else "Generic amd64 platform"
+
+
+def cmd_bench(ctx: KensanContext, args: argparse.Namespace) -> int:
+    stress_ng = which_tool("stress-ng")
+    if stress_ng is None:
+        raise KensanError(
+            "Benchmarking submodule requires 'app-benchmarks/stress-ng' "
+            "(enable USE='benchmarks' on app-kensan/uchigumo; targeted for Kensan v0.0.3+)."
+        )
+
+    cpu = _detect_cpu_summary()
+    platform_id = _read_dmi_summary(ctx)
+    workers = args.workers if args.workers is not None else 0
+    timeout = f"{args.duration}s"
+
+    preset_map = {
+        "cpu": ["--cpu", str(workers), "--cpu-method", "matrixprod"],
+        "mem": ["--vm", str(workers or 2), "--vm-bytes", "75%"],
+        "io": ["--hdd", str(workers or 1), "--hdd-bytes", "512M"],
+    }
+    cmd = [stress_ng, *preset_map[args.preset], "--timeout", timeout, "--metrics-brief"]
+
+    if ctx.json_mode:
+        if ctx.pretend:
+            ctx.emit_json({
+                "tool": "uchigumo",
+                "action": "bench",
+                "pretend": True,
+                "platform": platform_id,
+                "cpu": cpu,
+                "preset": args.preset,
+                "command": cmd,
+            })
+            return 0
+        res = run_capture(ctx, cmd, strip_codes=True)
+        ctx.emit_json({
+            "tool": "uchigumo",
+            "action": "bench",
+            "pretend": False,
+            "platform": platform_id,
+            "cpu": cpu,
+            "preset": args.preset,
+            "command": cmd,
+            "returncode": res.returncode,
+            "output": (res.stdout + "\n" + res.stderr).strip(),
+        })
+        return res.returncode
+
+    ctx.section(f"Kensan Benchmark Preset: {args.preset} ({timeout})")
+    ctx.kv("Platform", platform_id)
+    ctx.kv("Processor", f"{cpu['model']} ({cpu['threads']} threads)")
+    return run_interactive(ctx, cmd, respect_pretend=True)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="uchigumo",
+        description="Kensan Linux hardware compiler-flag profiler and optional benchmark runner.",
+    )
+    add_common_arguments(parser, include_pretend=True, default_pretend=False, include_version=True)
+    sub = parser.add_subparsers(dest="subcommand")
+
+    p_flags = sub.add_parser(
+        "flags",
+        help="Inspect CPU_FLAGS_X86 and portable -march=native flags; optionally apply drop-in",
+    )
+    add_common_arguments(p_flags, include_pretend=True, default_pretend=False, include_version=False)
+    action_grp = p_flags.add_mutually_exclusive_group()
+    action_grp.add_argument(
+        "-a",
+        "--apply",
+        action="store_true",
+        help=f"Write detected CPU_FLAGS_X86 to {CPU_FLAGS_DROPIN}",
+    )
+    action_grp.add_argument(
+        "--reset",
+        action="store_true",
+        help=f"Remove Kensan-managed drop-in {CPU_FLAGS_DROPIN}",
+    )
+    p_flags.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite target drop-in even if not previously marked by Kensan",
+    )
+
+    p_bench = sub.add_parser(
+        "bench",
+        help="Run stress-ng subsystem benchmark preset (v0.0.3+ / USE=benchmarks)",
+    )
+    add_common_arguments(p_bench, include_pretend=True, default_pretend=False, include_version=False)
+    p_bench.add_argument(
+        "preset",
+        nargs="?",
+        choices=("cpu", "mem", "io"),
+        default="cpu",
+        help="Subsystem preset to benchmark (default: cpu)",
+    )
+    p_bench.add_argument(
+        "-d",
+        "--duration",
+        type=int,
+        default=30,
+        help="Benchmark duration in seconds (default: 30)",
+    )
+    p_bench.add_argument(
+        "-w",
+        "--workers",
+        type=int,
+        help="Worker count (default: 0 = all online CPUs for cpu preset)",
+    )
+
+    return parser
+
+
+def main(argv: list[str]) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    ctx = build_context("uchigumo", args, default_pretend=False)
+
+    cmd = args.subcommand or "flags"
+    if cmd == "flags":
+        return cmd_flags(ctx, args)
+    if cmd == "bench":
+        return cmd_bench(ctx, args)
+    raise KensanError(f"Unknown subcommand: {cmd}")
+
+
+if __name__ == "__main__":
+    sys.exit(run_cli("uchigumo", main))

@@ -1,0 +1,16 @@
+#!/bin/sh
+# Managed by Kensan (app-kensan/kensan)
+# Automatically refresh eix cache after `emaint sync` when app-portage/eix is installed.
+
+if ! command -v eix-update >/dev/null 2>&1; then
+	exit 0
+fi
+
+EIX_CACHE="/var/cache/eix/portage.eix"
+EIX_PREV="/var/cache/eix/portage.eix.previous"
+
+if [ -e "${EIX_CACHE}" ]; then
+	cp -a "${EIX_CACHE}" "${EIX_PREV}" 2>/dev/null || true
+fi
+
+eix-update -q

@@ -1,0 +1,454 @@
+#!/usr/bin/env python3
+"""tamegi — Kensan Linux read-only system integrity doctor with explicit 'fix' subcommands."""
+
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import json
+import os
+from pathlib import Path
+import re
+import sys
+from typing import Any
+
+from kensan_lib import (
+    KensanContext,
+    KensanError,
+    add_common_arguments,
+    build_context,
+    require_root,
+    require_tool,
+    run_capture,
+    run_cli,
+    run_interactive,
+    which_tool,
+)
+
+_EQUERY_FAILED_RE = re.compile(r"^(\S+):\s+failed\((\d+)\)\s*$")
+
+
+def _scan_pending_cfg_updates(ctx: KensanContext) -> dict[str, Any]:
+    """Scan CONFIG_PROTECT directories for unmerged ._cfgNNNN_* configuration files."""
+    protect_dirs = ["/etc"]
+    if which_tool("portageq"):
+        res = run_capture(ctx, ["portageq", "envvar", "CONFIG_PROTECT"])
+        if res.returncode == 0 and res.stdout.strip():
+            protect_dirs = res.stdout.split()
+
+    pending: list[str] = []
+    seen_roots: set[Path] = set()
+    for raw_dir in protect_dirs:
+        p = Path(raw_dir)
+        if not p.exists():
+            continue
+        if p.is_file():
+            parent = p.parent
+            try:
+                for entry in parent.iterdir():
+                    if fnmatch.fnmatch(entry.name, f"._cfg[0-9][0-9][0-9][0-9]_{p.name}"):
+                        pending.append(str(entry))
+            except OSError:
+                pass
+            continue
+
+        resolved = p.resolve()
+        if resolved in seen_roots:
+            continue
+        seen_roots.add(resolved)
+        for dirpath, _dirnames, filenames in os.walk(p, followlinks=False):
+            dp = Path(dirpath)
+            for fname in filenames:
+                if fnmatch.fnmatch(fname, "._cfg[0-9][0-9][0-9][0-9]_*"):
+                    pending.append(str(dp / fname))
+
+    pending = sorted(set(pending))
+    return {
+        "check": "conf",
+        "status": "warn" if pending else "ok",
+        "count": len(pending),
+        "files": pending[:50],
+        "remediation": "tamegi fix conf" if pending else None,
+    }
+
+
+def _check_preserved_libs(ctx: KensanContext) -> dict[str, Any]:
+    """Authoritative shared-library rebuild check via preserved_libs_registry / @preserved-rebuild."""
+    registry_path = Path("/var/lib/portage/preserved_libs_registry")
+    preserved_entries: dict[str, Any] = {}
+    if registry_path.is_file():
+        try:
+            raw = registry_path.read_text(encoding="utf-8", errors="replace").strip()
+            if raw:
+                data = json.loads(raw)
+                if isinstance(data, dict):
+                    preserved_entries = {k: v for k, v in data.items() if v}
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    rebuild_packages: list[str] = []
+    if preserved_entries and which_tool("emerge"):
+        res = run_capture(ctx, ["emerge", "--pretend", "--quiet", "@preserved-rebuild"], strip_codes=True)
+        for line in res.stdout.splitlines():
+            s = line.strip()
+            if s.startswith("[ebuild"):
+                rebuild_packages.append(s)
+
+    needs_rebuild = bool(preserved_entries or rebuild_packages)
+    return {
+        "check": "preserved-libs",
+        "status": "warn" if needs_rebuild else "ok",
+        "preserved_owners": sorted(preserved_entries.keys()),
+        "scheduled_rebuilds": rebuild_packages,
+        "remediation": "tamegi fix libs" if needs_rebuild else None,
+    }
+
+
+def _check_revdep_advisory(ctx: KensanContext) -> dict[str, Any]:
+    """Secondary ELF linkage audit via revdep-rebuild -p (marked advisory due to Gentoo Bug #956615)."""
+    revdep = which_tool("revdep-rebuild")
+    if revdep is None:
+        return {
+            "check": "revdep-rebuild",
+            "status": "skipped",
+            "note": "revdep-rebuild not found in PATH",
+        }
+    if os.geteuid() != 0:
+        return {
+            "check": "revdep-rebuild",
+            "status": "skipped",
+            "note": "Requires root privileges (run 'tamegi check --deep-libs' as root)",
+        }
+
+    res = run_capture(ctx, [revdep, "--ignore", "--pretend", "--nocolor"], strip_codes=True)
+    combined = "\n".join(line.replace("\r", "").strip() for line in res.stdout.splitlines() if line.strip())
+    broken_Hints = [
+        ln for ln in combined.splitlines() if "broken" in ln.lower() or ln.startswith("[ebuild")
+    ]
+    has_findings = res.returncode != 0 or any(ln.startswith("[ebuild") for ln in broken_Hints)
+    return {
+        "check": "revdep-rebuild",
+        "status": "advisory" if has_findings else "ok",
+        "returncode": res.returncode,
+        "findings": broken_Hints[:25],
+        "note": "Advisory check (Gentoo Bug #956615 can cause false positives on binary packages; prefer @preserved-rebuild).",
+    }
+
+
+def _check_vdb_files(ctx: KensanContext, *, full: bool = False, target_pkg: str | None = None) -> dict[str, Any]:
+    """Verify installed file checksums/mtimes via equery check (sanitized for Gentoo Bug #923178)."""
+    equery = which_tool("equery")
+    if equery is None:
+        return {"check": "vdb-files", "status": "skipped", "note": "equery not available"}
+
+    targets: list[str] = []
+    if target_pkg:
+        targets = [target_pkg]
+    elif full:
+        targets = ["*"]
+    else:
+        # Fast default audit: check installed app-kensan/* packages and sys-apps/baselayout.
+        vdb_kensan = Path("/var/db/pkg/app-kensan")
+        if vdb_kensan.is_dir() and any(vdb_kensan.iterdir()):
+            targets.append("app-kensan/*")
+        if Path("/var/db/pkg/sys-apps").is_dir():
+            targets.append("sys-apps/baselayout")
+        if not targets:
+            return {"check": "vdb-files", "status": "skipped", "note": "No default VDB targets found"}
+
+    checked_count = 0
+    failed_pkgs: list[dict[str, Any]] = []
+    detail_errors: list[str] = []
+
+    for atom in targets:
+        # Pass -C (--no-color) and strip ANSI + CR control characters to avoid Bug #923178 corruption.
+        res = run_capture(ctx, [equery, "-C", "check", atom], strip_codes=True)
+        cleaned_lines = [
+            ln.replace("\r", "").strip()
+            for ln in (res.stdout + "\n" + res.stderr).splitlines()
+            if ln.strip()
+        ]
+        for line in cleaned_lines:
+            if line.startswith("!!!"):
+                detail_errors.append(line)
+                continue
+            m = _EQUERY_FAILED_RE.match(line)
+            if m:
+                checked_count += 1
+                bad_num = int(m.group(2))
+                if bad_num > 0:
+                    failed_pkgs.append({"package": m.group(1), "failed_files": bad_num})
+
+    status = "warn" if (failed_pkgs or detail_errors) else "ok"
+    return {
+        "check": "vdb-files",
+        "scope": "full" if full else (target_pkg or "core"),
+        "status": status,
+        "packages_checked": checked_count,
+        "failed_packages": failed_pkgs,
+        "errors": detail_errors[:30],
+    }
+
+
+def _check_services(ctx: KensanContext) -> dict[str, Any]:
+    """Inspect OpenRC crashed daemons and processes holding deleted shared libraries."""
+    crashed_services: list[str] = []
+    if which_tool("rc-status"):
+        rc_res = run_capture(ctx, ["rc-status", "--crashed"], strip_codes=True)
+        if rc_res.returncode == 0:
+            crashed_services = [ln.strip() for ln in rc_res.stdout.splitlines() if ln.strip()]
+
+    stale_processes: list[str] = []
+    partial_permissions = os.geteuid() != 0
+    if which_tool("lib_users"):
+        lu_res = run_capture(ctx, ["lib_users"], strip_codes=True)
+        stale_processes = [ln.strip() for ln in lu_res.stdout.splitlines() if ln.strip()]
+
+    needs_attention = bool(crashed_services or stale_processes)
+    return {
+        "check": "services",
+        "status": "warn" if needs_attention else "ok",
+        "partial_non_root": partial_permissions,
+        "crashed_openrc_services": crashed_services,
+        "processes_using_deleted_libs": stale_processes[:30],
+        "remediation": "tamegi fix services" if needs_attention else None,
+    }
+
+
+def _check_portage_rules(ctx: KensanContext) -> dict[str, Any]:
+    """Audit /etc/portage/package.* hygiene and run optional eix -T obsolete rule check."""
+    portage_etc = Path("/etc/portage")
+    managed_files: list[str] = []
+    for sub_name in ("package.use", "package.mask", "package.unmask", "package.accept_keywords"):
+        sub_dir = portage_etc / sub_name
+        if sub_dir.is_dir():
+            for p in sorted(sub_dir.iterdir()):
+                if p.is_file():
+                    try:
+                        if "# Managed by Kensan" in p.read_text(encoding="utf-8", errors="replace")[:256]:
+                            managed_files.append(str(p))
+                    except OSError:
+                        pass
+
+    eix_bin = which_tool("eix")
+    obsolete_lines: list[str] = []
+    eix_checked = False
+    if eix_bin is not None and Path("/var/cache/eix/portage.eix").is_file():
+        eix_checked = True
+        res = run_capture(ctx, [eix_bin, "-n", "-T"], strip_codes=True)
+        obsolete_lines = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
+
+    return {
+        "check": "portage-rules",
+        "status": "warn" if obsolete_lines else "ok",
+        "kensan_dropins": managed_files,
+        "eix_obsolete_checked": eix_checked,
+        "eix_obsolete_findings": obsolete_lines[:30],
+    }
+
+
+def cmd_check(ctx: KensanContext, args: argparse.Namespace) -> int:
+    conf_rep = _scan_pending_cfg_updates(ctx)
+    libs_rep = _check_preserved_libs(ctx)
+    vdb_rep = _check_vdb_files(ctx, full=args.full, target_pkg=args.pkg)
+    svc_rep = _check_services(ctx)
+    rules_rep = _check_portage_rules(ctx)
+
+    checks = [conf_rep, libs_rep, vdb_rep, svc_rep, rules_rep]
+    if args.full or args.deep_libs:
+        checks.insert(2, _check_revdep_advisory(ctx))
+
+    warnings_count = sum(1 for c in checks if c["status"] == "warn")
+    overall = "healthy" if warnings_count == 0 else "attention_needed"
+
+    if ctx.json_mode:
+        ctx.emit_json({
+            "tool": "tamegi",
+            "action": "check",
+            "overall_status": overall,
+            "warnings": warnings_count,
+            "checks": checks,
+        })
+        return 0 if warnings_count == 0 else 2
+
+    ctx.section("Kensan System Integrity Report (tamegi)")
+
+    # 1. Config files
+    if conf_rep["count"] == 0:
+        ctx.ok("Configuration files (._cfg*): clean (0 pending merges).")
+    else:
+        ctx.warn(
+            f"Configuration files: {conf_rep['count']} pending update(s). Run 'tamegi fix conf'."
+        )
+        for fp in conf_rep["files"][:10]:
+            ctx.kv("pending", fp)
+
+    # 2. Preserved libs
+    if libs_rep["status"] == "ok":
+        ctx.ok("Shared libraries (@preserved-rebuild): clean.")
+    else:
+        owners = ", ".join(libs_rep["preserved_owners"]) or "@preserved-rebuild"
+        ctx.warn(f"Preserved outdated libraries detected ({owners}). Run 'tamegi fix libs'.")
+
+    # Optional revdep-rebuild advisory
+    rev_items = [c for c in checks if c["check"] == "revdep-rebuild"]
+    if rev_items:
+        rev = rev_items[0]
+        if rev["status"] == "ok":
+            ctx.ok("ELF linkage secondary audit (revdep-rebuild): clean.")
+        elif rev["status"] == "advisory":
+            ctx.warn("revdep-rebuild reported advisory findings (verify against Bug #956615):")
+            for ln in rev.get("findings", [])[:8]:
+                ctx.kv("advisory", ln)
+        else:
+            ctx.info(f"revdep-rebuild: {rev.get('note', 'skipped')}")
+
+    # 3. VDB file checksums
+    if vdb_rep["status"] == "ok":
+        ctx.ok(
+            f"VDB file integrity (equery check, scope={vdb_rep.get('scope')}): "
+            f"{vdb_rep.get('packages_checked', 0)} package(s) verified."
+        )
+    elif vdb_rep["status"] == "skipped":
+        ctx.info(f"VDB file integrity: skipped ({vdb_rep.get('note')}).")
+    else:
+        ctx.warn(
+            f"VDB file mismatches found in {len(vdb_rep.get('failed_packages', []))} package(s):"
+        )
+        for item in vdb_rep.get("failed_packages", [])[:10]:
+            ctx.kv(item["package"], f"{item['failed_files']} modified/missing file(s)")
+        for err in vdb_rep.get("errors", [])[:10]:
+            ctx.kv("detail", err)
+
+    # 4. OpenRC services & deleted libs in memory
+    perm_note = " (non-root partial view)" if svc_rep["partial_non_root"] else ""
+    if svc_rep["status"] == "ok":
+        ctx.ok(f"OpenRC daemons & mapped libraries{perm_note}: clean.")
+    else:
+        if svc_rep["crashed_openrc_services"]:
+            ctx.warn("Crashed OpenRC service(s): " + ", ".join(svc_rep["crashed_openrc_services"]))
+        if svc_rep["processes_using_deleted_libs"]:
+            ctx.warn(
+                f"{len(svc_rep['processes_using_deleted_libs'])} process group(s) hold deleted shared libraries. "
+                "Run 'tamegi fix services'."
+            )
+            for proc_line in svc_rep["processes_using_deleted_libs"][:8]:
+                ctx.kv("process", proc_line)
+
+    # 5. Portage drop-ins & eix -T
+    if rules_rep["status"] == "ok":
+        eix_tag = " + eix -T clean" if rules_rep["eix_obsolete_checked"] else ""
+        ctx.ok(
+            f"Portage configuration hygiene: {len(rules_rep['kensan_dropins'])} Kensan drop-in(s){eix_tag}."
+        )
+    else:
+        ctx.warn("Obsolete or redundant /etc/portage/package.* rules reported by 'eix -T':")
+        for ln in rules_rep["eix_obsolete_findings"][:10]:
+            ctx.kv("eix -T", ln)
+
+    if warnings_count == 0:
+        ctx.ok("Overall system health: HEALTHY.")
+        return 0
+
+    ctx.warn(f"Overall system health: {warnings_count} check(s) require attention.")
+    return 2
+
+
+def cmd_fix(ctx: KensanContext, args: argparse.Namespace) -> int:
+    if ctx.json_mode:
+        raise KensanError("Interactive 'tamegi fix' requires a TTY and does not support --json.")
+
+    target = args.target
+    require_root(ctx, f"apply system remediation ('tamegi fix {target}')")
+
+    rc = 0
+    if target in ("conf", "all"):
+        dispatch_conf = require_tool("dispatch-conf", "sys-apps/portage")
+        ctx.section("Remediating Configuration Updates (dispatch-conf)")
+        step_rc = run_interactive(ctx, [dispatch_conf], respect_pretend=True)
+        if step_rc != 0 and rc == 0:
+            rc = step_rc
+
+    if target in ("libs", "all"):
+        emerge = require_tool("emerge", "sys-apps/portage")
+        ctx.section("Rebuilding Consumers of Preserved Libraries (@preserved-rebuild)")
+        cmd = [emerge, "--verbose"]
+        if ctx.pretend:
+            cmd.append("--pretend")
+        elif not args.yes:
+            cmd.append("--ask")
+        cmd.append("@preserved-rebuild")
+        step_rc = run_interactive(ctx, cmd)
+        if step_rc != 0 and rc == 0:
+            rc = step_rc
+
+        if args.revdep:
+            revdep = require_tool("revdep-rebuild", "app-portage/gentoolkit")
+            ctx.section("Running Supplementary ELF Rebuild (revdep-rebuild)")
+            r_cmd = [revdep]
+            if ctx.pretend:
+                r_cmd.append("--pretend")
+            step_rc = run_interactive(ctx, r_cmd)
+            if step_rc != 0 and rc == 0:
+                rc = step_rc
+
+    if target in ("services", "all"):
+        restart_svc = require_tool("restart-services", "app-admin/restart-services")
+        ctx.section("Restarting OpenRC Services Using Outdated Libraries")
+        step_rc = run_interactive(ctx, [restart_svc], respect_pretend=True)
+        if step_rc != 0 and rc == 0:
+            rc = step_rc
+
+    return rc
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="tamegi",
+        description=(
+            "Kensan Linux system integrity doctor. Read-only diagnostics by default; "
+            "use 'tamegi fix <conf|libs|services|all>' to apply interactive remediations."
+        ),
+    )
+    add_common_arguments(parser, include_pretend=True, default_pretend=False, include_version=True)
+    # Allow passing --full / --deep-libs / --pkg directly to bare `tamegi` without `check`.
+    parser.add_argument("--full", action="store_true", help="Verify all VDB packages and run revdep-rebuild")
+    parser.add_argument("--deep-libs", action="store_true", help="Include advisory revdep-rebuild -p check")
+    parser.add_argument("--pkg", help="Check file integrity of a specific package atom via equery check")
+
+    sub = parser.add_subparsers(dest="subcommand")
+
+    p_check = sub.add_parser("check", help="Run read-only system health diagnostics (default)")
+    add_common_arguments(p_check, include_pretend=False, include_version=False)
+    p_check.add_argument("--full", action="store_true", help="Verify all VDB packages and run revdep-rebuild")
+    p_check.add_argument("--deep-libs", action="store_true", help="Include advisory revdep-rebuild -p check")
+    p_check.add_argument("--pkg", help="Check file integrity of a specific package atom via equery check")
+
+    p_fix = sub.add_parser("fix", help="Interactively fix configuration, preserved libs, or services")
+    add_common_arguments(p_fix, include_pretend=True, default_pretend=False, include_version=False)
+    p_fix.add_argument(
+        "target",
+        choices=("conf", "libs", "services", "all"),
+        help="Subsystem to remediate",
+    )
+    p_fix.add_argument("-y", "--yes", action="store_true", help="Skip --ask on emerge @preserved-rebuild")
+    p_fix.add_argument("--revdep", action="store_true", help="Also execute revdep-rebuild during 'fix libs'")
+
+    return parser
+
+
+def main(argv: list[str]) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    ctx = build_context("tamegi", args, default_pretend=False)
+
+    cmd = args.subcommand or "check"
+    if cmd == "check":
+        return cmd_check(ctx, args)
+    if cmd == "fix":
+        return cmd_fix(ctx, args)
+    raise KensanError(f"Unknown subcommand: {cmd}")
+
+
+if __name__ == "__main__":
+    sys.exit(run_cli("tamegi", main))

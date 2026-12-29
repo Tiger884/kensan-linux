@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE catmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<catmetadata>
+	<longdescription lang="en">
+		The app-kensan category contains native CLI orchestration, overlay management,
+		diagnostics, cleanup, profiling utilities, and meta-packages for Kensan Linux.
+	</longdescription>
+	<longdescription lang="ru">
+		Категория app-kensan содержит базовые CLI-утилиты управления жизненным циклом,
+		оверлеями, диагностикой, очисткой, профилированием и мета-пакеты Kensan Linux.
+	</longdescription>
+</catmetadata>

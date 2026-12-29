@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="project">
+		<email>kensan@kensan-linux.org</email>
+		<name>Kensan Linux Project</name>
+	</maintainer>
+	<use>
+		<flag name="ccache">Include <pkg>dev-util/ccache</pkg> compiler cache for build hosts</flag>
+	</use>
+	<upstream>
+		<remote-id type="github">Tiger884/kensan-linux</remote-id>
+	</upstream>
+</pkgmetadata>

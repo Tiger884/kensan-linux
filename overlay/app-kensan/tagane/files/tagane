@@ -1,0 +1,605 @@
+#!/usr/bin/env python3
+"""tagane — Kensan Linux overlay manager, repository slicer, and user-patch manager."""
+
+from __future__ import annotations
+
+import argparse
+import configparser
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+from typing import Any
+
+from kensan_lib import (
+    KensanContext,
+    KensanError,
+    add_common_arguments,
+    build_context,
+    is_managed_dropin,
+    remove_dropin,
+    require_root,
+    require_tool,
+    run_capture,
+    run_cli,
+    run_interactive,
+    which_tool,
+    write_dropin,
+)
+
+PORTAGE_ETC = Path("/etc/portage")
+PACKAGE_MASK_DIR = PORTAGE_ETC / "package.mask"
+PACKAGE_UNMASK_DIR = PORTAGE_ETC / "package.unmask"
+PATCHES_DIR = PORTAGE_ETC / "patches"
+REPOS_CONF = PORTAGE_ETC / "repos.conf"
+
+_REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+_PKG_TARGET_RE = re.compile(r"^[A-Za-z0-9+_.-]+/[A-Za-z0-9+_.-]+$")
+_ATOM_BODY_RE = re.compile(r"^(?:~|[<>]=?|=)?[A-Za-z0-9+_.-]+/[A-Za-z0-9+_*.-]+(?::[A-Za-z0-9._/-]+)?$")
+_PROTECTED_REPOS = frozenset({"gentoo", "kensan"})
+
+
+def _validate_repo_name(repo: str, *, allow_protected: bool = False) -> str:
+    if not _REPO_RE.match(repo):
+        raise KensanError(f"Invalid repository name: '{repo}'.")
+    if not allow_protected and repo in _PROTECTED_REPOS:
+        raise KensanError(
+            f"Refusing to mask/slice core repository '{repo}' without --force "
+            "(slicing masks '*/*::<repo>' globally)."
+        )
+    return repo
+
+
+def _normalize_slice_atom(raw_atom: str, repo: str) -> str:
+    atom = raw_atom.strip()
+    if "::" in atom:
+        lhs, rhs = atom.split("::", 1)
+        if rhs != repo:
+            raise KensanError(
+                f"Atom '{atom}' specifies repository '::{rhs}', expected '::{repo}'."
+            )
+        atom_body = lhs
+    else:
+        atom_body = atom
+
+    if not _ATOM_BODY_RE.match(atom_body):
+        raise KensanError(
+            f"Invalid package atom '{raw_atom}'. Expected format like 'cat/pkg' or '>=cat/pkg-1.0'."
+        )
+    return f"{atom_body}::{repo}"
+
+
+def _slice_paths(repo: str) -> tuple[Path, Path]:
+    fname = f"80-tagane-{repo}"
+    return PACKAGE_MASK_DIR / fname, PACKAGE_UNMASK_DIR / fname
+
+
+def _read_unmasked_atoms(unmask_file: Path) -> list[str]:
+    if not unmask_file.is_file():
+        return []
+    atoms: list[str] = []
+    for line in unmask_file.read_text(encoding="utf-8", errors="replace").splitlines():
+        s = line.strip()
+        if s and not s.startswith("#"):
+            atoms.append(s)
+    return atoms
+
+
+def _list_active_slices() -> list[dict[str, Any]]:
+    slices: list[dict[str, Any]] = []
+    if not PACKAGE_MASK_DIR.is_dir():
+        return slices
+    for mask_file in sorted(PACKAGE_MASK_DIR.glob("80-tagane-*")):
+        if not mask_file.is_file():
+            continue
+        repo = mask_file.name.removeprefix("80-tagane-")
+        unmask_file = PACKAGE_UNMASK_DIR / mask_file.name
+        slices.append({
+            "repo": repo,
+            "mask_file": str(mask_file),
+            "unmask_file": str(unmask_file),
+            "managed": is_managed_dropin(mask_file),
+            "allowed_atoms": _read_unmasked_atoms(unmask_file),
+        })
+    return slices
+
+
+def _set_repo_priority(ctx: KensanContext, repo: str, priority: int) -> Path | None:
+    """Update or insert `priority = <N>` in the matching [repo] section of /etc/portage/repos.conf."""
+    candidates: list[Path] = []
+    if REPOS_CONF.is_dir():
+        candidates.extend(sorted(p for p in REPOS_CONF.iterdir() if p.is_file()))
+    elif REPOS_CONF.is_file():
+        candidates.append(REPOS_CONF)
+
+    for conf_file in candidates:
+        parser = configparser.ConfigParser(interpolation=None)
+        try:
+            parser.read(conf_file, encoding="utf-8")
+        except configparser.Error:
+            continue
+        if not parser.has_section(repo):
+            continue
+
+        require_root(ctx, f"set priority={priority} for [{repo}] in '{conf_file}'")
+        if ctx.pretend:
+            ctx.info(f"Would set priority = {priority} in [{repo}] ({conf_file})")
+            return conf_file
+
+        parser.set(repo, "priority", str(priority))
+        with conf_file.open("w", encoding="utf-8") as handle:
+            parser.write(handle)
+        ctx.ok(f"Updated [{repo}] priority = {priority} in {conf_file}")
+        return conf_file
+
+    ctx.warn(f"Repository [{repo}] not found in {REPOS_CONF}; skipped setting priority.")
+    return None
+
+
+def cmd_repo(ctx: KensanContext, args: argparse.Namespace) -> int:
+    eselect = require_tool("eselect", "app-eselect/eselect-repository")
+    action = args.repo_action or "list"
+
+    if action == "list":
+        cmd = [eselect, "repository", "list"]
+        if not args.all:
+            cmd.append("-i")
+        if ctx.json_mode:
+            res = run_capture(ctx, cmd, strip_codes=True)
+            ctx.emit_json({
+                "tool": "tagane",
+                "action": "repo",
+                "subaction": "list",
+                "enabled_only": not args.all,
+                "returncode": res.returncode,
+                "output": res.stdout.strip(),
+            })
+            return res.returncode
+        return run_interactive(ctx, cmd)
+
+    if action == "enable":
+        if not args.name:
+            raise KensanError("Usage: tagane repo enable <repo-name> [--sync]")
+        require_root(ctx, f"enable overlay '{args.name}'")
+        cmd = [eselect, "repository", "enable", args.name]
+        rc = run_interactive(ctx, cmd, respect_pretend=True)
+        if rc == 0 and args.sync:
+            emaint = require_tool("emaint", "sys-apps/portage")
+            rc = run_interactive(ctx, [emaint, "sync", "-r", args.name], respect_pretend=True)
+        return rc
+
+    if action == "add":
+        if not args.name or not args.uri:
+            raise KensanError("Usage: tagane repo add <repo-name> <git-uri> [--vcs git]")
+        require_root(ctx, f"add custom overlay '{args.name}'")
+        cmd = [eselect, "repository", "add", args.name, args.vcs, args.uri]
+        rc = run_interactive(ctx, cmd, respect_pretend=True)
+        if rc == 0 and args.sync:
+            emaint = require_tool("emaint", "sys-apps/portage")
+            rc = run_interactive(ctx, [emaint, "sync", "-r", args.name], respect_pretend=True)
+        return rc
+
+    if action in ("disable", "remove"):
+        if not args.name:
+            raise KensanError(f"Usage: tagane repo {action} <repo-name>")
+        require_root(ctx, f"{action} overlay '{args.name}'")
+        cmd = [eselect, "repository", action]
+        if args.force:
+            cmd.append("-f")
+        cmd.append(args.name)
+        rc = run_interactive(ctx, cmd, respect_pretend=True)
+        if rc == 0 and args.purge_slice:
+            mask_path, unmask_path = _slice_paths(args.name)
+            remove_dropin(ctx, mask_path)
+            remove_dropin(ctx, unmask_path)
+        return rc
+
+    raise KensanError(f"Unknown repo action: {action}")
+
+
+def cmd_slice(ctx: KensanContext, args: argparse.Namespace) -> int:
+    if args.clear:
+        repo = _validate_repo_name(args.clear, allow_protected=args.force)
+        mask_path, unmask_path = _slice_paths(repo)
+        r1 = remove_dropin(ctx, mask_path)
+        r2 = remove_dropin(ctx, unmask_path)
+        if ctx.json_mode:
+            ctx.emit_json({
+                "tool": "tagane",
+                "action": "slice",
+                "subaction": "clear",
+                "pretend": ctx.pretend,
+                "repo": repo,
+                "removed": r1 or r2,
+            })
+        elif not (r1 or r2) and not ctx.pretend:
+            ctx.info(f"No tagane slice drop-ins existed for '{repo}'.")
+        return 0
+
+    if args.list_slices or not args.repo:
+        active = _list_active_slices()
+        if ctx.json_mode:
+            ctx.emit_json({"tool": "tagane", "action": "slice", "slices": active})
+            return 0
+        if not active:
+            ctx.info("No overlay slices configured in /etc/portage/package.{mask,unmask}/80-tagane-*.")
+            return 0
+        ctx.section("Active Overlay Slices")
+        for item in active:
+            atoms_str = ", ".join(item["allowed_atoms"]) if item["allowed_atoms"] else "(all masked)"
+            ctx.kv(f"::{item['repo']}", atoms_str)
+        return 0
+
+    # Inspect existing slice if no atoms were supplied.
+    if not args.atoms:
+        _validate_repo_name(args.repo, allow_protected=True)
+        mask_path, unmask_path = _slice_paths(args.repo)
+        atoms = _read_unmasked_atoms(unmask_path)
+        is_sliced = mask_path.is_file()
+        if ctx.json_mode:
+            ctx.emit_json({
+                "tool": "tagane",
+                "action": "slice",
+                "repo": args.repo,
+                "sliced": is_sliced,
+                "mask_file": str(mask_path),
+                "unmask_file": str(unmask_path),
+                "allowed_atoms": atoms,
+            })
+            return 0
+        if not is_sliced:
+            ctx.info(f"Overlay '::{args.repo}' is not currently sliced.")
+            return 0
+        ctx.section(f"Overlay Slice ::{args.repo}")
+        ctx.kv("Mask drop-in", str(mask_path))
+        ctx.kv("Unmask drop-in", str(unmask_path))
+        ctx.kv("Allowed atoms", ", ".join(atoms) if atoms else "(none)")
+        return 0
+
+    repo = _validate_repo_name(args.repo, allow_protected=args.force)
+    normalized = [_normalize_slice_atom(a, repo) for a in args.atoms]
+    mask_path, unmask_path = _slice_paths(repo)
+
+    if args.append and unmask_path.is_file():
+        existing = _read_unmasked_atoms(unmask_path)
+        merged = sorted(set(existing) | set(normalized))
+    else:
+        merged = sorted(set(normalized))
+
+    w_mask = write_dropin(
+        ctx,
+        mask_path,
+        [
+            "",
+            f"# Mask all packages from third-party overlay '{repo}' by default",
+            f"*/*::{repo}",
+        ],
+        force=args.force,
+    )
+    w_unmask = write_dropin(
+        ctx,
+        unmask_path,
+        [
+            "",
+            f"# Explicitly exposed packages from overlay '{repo}'",
+            *merged,
+        ],
+        force=args.force,
+    )
+
+    prio_file: Path | None = None
+    if args.priority is not None:
+        prio_file = _set_repo_priority(ctx, repo, args.priority)
+
+    if ctx.json_mode:
+        ctx.emit_json({
+            "tool": "tagane",
+            "action": "slice",
+            "pretend": ctx.pretend,
+            "repo": repo,
+            "mask_file": str(mask_path),
+            "unmask_file": str(unmask_path),
+            "allowed_atoms": merged,
+            "updated": w_mask or w_unmask,
+            "priority": args.priority,
+            "repos_conf_updated": str(prio_file) if prio_file else None,
+        })
+    return 0
+
+
+def _validate_patch_target(pkg_target: str) -> tuple[str, str]:
+    cleaned = pkg_target.strip().strip("/")
+    if not _PKG_TARGET_RE.match(cleaned):
+        raise KensanError(
+            f"Invalid package target '{pkg_target}'. Expected '<category>/<pkg>' or '<category>/<pkg-version>'."
+        )
+    cat, pkg = cleaned.split("/", 1)
+    return cat, pkg
+
+
+def _validate_patch_content(ctx: KensanContext, src_file: Path) -> None:
+    if not src_file.is_file():
+        raise KensanError(f"Patch file '{src_file}' does not exist.")
+    content = src_file.read_text(encoding="utf-8", errors="replace")
+    if not content.strip():
+        raise KensanError(f"Patch file '{src_file}' is empty.")
+
+    has_unified_headers = ("--- " in content and "+++ " in content and "@@" in content) or (
+        "diff --git " in content
+    )
+    if not has_unified_headers:
+        raise KensanError(
+            f"File '{src_file}' does not appear to be a valid unified diff (missing ---/+++/@@ headers)."
+        )
+
+    if which_tool("git"):
+        res = run_capture(ctx, ["git", "apply", "--stat", str(src_file)], strip_codes=True)
+        if res.returncode != 0:
+            raise KensanError(
+                f"Patch syntax validation ('git apply --stat') rejected '{src_file}': "
+                f"{res.stderr.strip() or res.stdout.strip()}"
+            )
+
+
+def cmd_patch(ctx: KensanContext, args: argparse.Namespace) -> int:
+    action = args.patch_action or "list"
+
+    if action == "list":
+        entries: list[dict[str, Any]] = []
+        if PATCHES_DIR.is_dir():
+            for cat_dir in sorted(PATCHES_DIR.iterdir()):
+                if not cat_dir.is_dir():
+                    continue
+                for pkg_dir in sorted(cat_dir.iterdir()):
+                    if not pkg_dir.is_dir():
+                        continue
+                    target_id = f"{cat_dir.name}/{pkg_dir.name}"
+                    if args.package and args.package.strip("/") != target_id:
+                        continue
+                    files = sorted(
+                        p.name
+                        for p in pkg_dir.iterdir()
+                        if p.is_file() and p.suffix in (".patch", ".diff")
+                    )
+                    if files:
+                        entries.append({"package": target_id, "dir": str(pkg_dir), "patches": files})
+
+        if ctx.json_mode:
+            ctx.emit_json({"tool": "tagane", "action": "patch", "subaction": "list", "entries": entries})
+            return 0
+
+        if not entries:
+            ctx.info(f"No user patches registered under {PATCHES_DIR}.")
+            return 0
+
+        ctx.section(f"Registered User Patches ({PATCHES_DIR})")
+        for item in entries:
+            ctx.kv(item["package"], ", ".join(item["patches"]))
+        return 0
+
+    if action == "add":
+        if not args.package or not args.patch_file:
+            raise KensanError("Usage: tagane patch add <category/pkg> <path/to/file.patch> [--name 01-fix.patch]")
+        cat, pkg = _validate_patch_target(args.package)
+        src = Path(args.patch_file)
+        _validate_patch_content(ctx, src)
+
+        dest_name = args.name or src.name
+        if "/" in dest_name or dest_name in (".", ".."):
+            raise KensanError(f"Invalid destination patch filename: '{dest_name}'.")
+        # Portage eapply_user only picks up *.patch and *.diff files.
+        if not (dest_name.endswith(".patch") or dest_name.endswith(".diff")):
+            dest_name = f"{dest_name}.patch"
+
+        dest_dir = PATCHES_DIR / cat / pkg
+        dest_path = dest_dir / dest_name
+        require_root(ctx, f"install user patch '{dest_path}'")
+
+        if dest_path.exists() and not args.force:
+            raise KensanError(f"Patch '{dest_path}' already exists (pass --force to overwrite).")
+
+        if ctx.pretend:
+            if ctx.json_mode:
+                ctx.emit_json({
+                    "tool": "tagane",
+                    "action": "patch",
+                    "subaction": "add",
+                    "pretend": True,
+                    "package": f"{cat}/{pkg}",
+                    "source": str(src.resolve()),
+                    "destination": str(dest_path),
+                })
+                return 0
+            ctx.info(f"Validated unified diff '{src}'. Would install to '{dest_path}'.")
+            return 0
+
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dest_path)
+        os.chmod(dest_path, 0o644)
+
+        if ctx.json_mode:
+            ctx.emit_json({
+                "tool": "tagane",
+                "action": "patch",
+                "subaction": "add",
+                "pretend": False,
+                "package": f"{cat}/{pkg}",
+                "destination": str(dest_path),
+            })
+            return 0
+
+        ctx.ok(f"Installed validated user patch: {dest_path}")
+        ctx.info(f"Rebuild '{cat}/{pkg}' with 'kensan build -1 {cat}/{pkg}' to apply (--binpkg-respect-user-patches=y).")
+        return 0
+
+    if action == "remove":
+        if not args.package:
+            raise KensanError("Usage: tagane patch remove <category/pkg> [<patch-name> | --all]")
+        cat, pkg = _validate_patch_target(args.package)
+        target_dir = PATCHES_DIR / cat / pkg
+        if not target_dir.is_dir():
+            raise KensanError(f"No user patch directory exists for '{cat}/{pkg}' ({target_dir}).")
+
+        if args.all_patches:
+            targets = sorted(p for p in target_dir.iterdir() if p.is_file())
+        else:
+            if not args.patch_file:
+                raise KensanError("Specify patch filename to remove or pass --all.")
+            cand = target_dir / Path(args.patch_file).name
+            if not cand.is_file():
+                raise KensanError(f"Patch '{cand}' does not exist.")
+            targets = [cand]
+
+        require_root(ctx, f"remove user patch(es) from '{target_dir}'")
+        if ctx.pretend:
+            if ctx.json_mode:
+                ctx.emit_json({
+                    "tool": "tagane",
+                    "action": "patch",
+                    "subaction": "remove",
+                    "pretend": True,
+                    "removed": [str(t) for t in targets],
+                })
+                return 0
+            for t in targets:
+                ctx.info(f"Would remove patch: {t}")
+            return 0
+
+        for t in targets:
+            t.unlink()
+        # Tidy empty package/category directories under /etc/portage/patches.
+        for d in (target_dir, target_dir.parent):
+            try:
+                if d != PATCHES_DIR and not any(d.iterdir()):
+                    d.rmdir()
+            except OSError:
+                pass
+
+        if ctx.json_mode:
+            ctx.emit_json({
+                "tool": "tagane",
+                "action": "patch",
+                "subaction": "remove",
+                "pretend": False,
+                "removed": [str(t) for t in targets],
+            })
+            return 0
+
+        ctx.ok(f"Removed {len(targets)} patch(es) for '{cat}/{pkg}'.")
+        return 0
+
+    raise KensanError(f"Unknown patch action: {action}")
+
+
+def cmd_flag(ctx: KensanContext, args: argparse.Namespace) -> int:
+    flaggie = require_tool("flaggie", "app-portage/flaggie")
+    flag_args = [a for a in (args.flaggie_args or []) if a != "--"]
+    if not flag_args:
+        raise KensanError("Usage: tagane flag <atom> <+use|-use|~arch ...> (delegates to flaggie)")
+
+    if not ctx.pretend:
+        require_root(ctx, "modify /etc/portage/package.* via flaggie")
+
+    cmd = [flaggie]
+    if ctx.pretend:
+        cmd.append("--pretend")
+    cmd.extend(flag_args)
+
+    if ctx.json_mode:
+        res = run_capture(ctx, cmd, strip_codes=True)
+        ctx.emit_json({
+            "tool": "tagane",
+            "action": "flag",
+            "pretend": ctx.pretend,
+            "command": cmd,
+            "returncode": res.returncode,
+            "stdout": res.stdout.strip(),
+            "stderr": res.stderr.strip(),
+        })
+        return res.returncode
+
+    return run_interactive(ctx, cmd)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="tagane",
+        description="Kensan Linux overlay manager, repository slicer (package.mask/unmask), and user-patch tool.",
+    )
+    add_common_arguments(parser, include_pretend=True, default_pretend=False, include_version=True)
+    sub = parser.add_subparsers(dest="subcommand")
+
+    # tagane repo ...
+    p_repo = sub.add_parser("repo", help="Manage overlays via eselect-repository")
+    add_common_arguments(p_repo, include_pretend=True, default_pretend=False, include_version=False)
+    p_repo.add_argument(
+        "repo_action",
+        nargs="?",
+        choices=("list", "enable", "add", "disable", "remove"),
+        default="list",
+        help="Repository sub-action (default: list)",
+    )
+    p_repo.add_argument("name", nargs="?", help="Overlay repository name")
+    p_repo.add_argument("uri", nargs="?", help="Repository clone URI (for 'tagane repo add')")
+    p_repo.add_argument("--vcs", default="git", help="VCS type for 'add' (default: git)")
+    p_repo.add_argument("-a", "--all", action="store_true", help="List all known Gentoo overlays")
+    p_repo.add_argument("-s", "--sync", action="store_true", help="Immediately run emaint sync -r <name>")
+    p_repo.add_argument("--purge-slice", action="store_true", help="Also remove 80-tagane-<name> slice files")
+    p_repo.add_argument("-f", "--force", action="store_true", help="Pass -f to eselect repository remove/disable")
+
+    # tagane slice [<repo> <atom...>]
+    p_slice = sub.add_parser(
+        "slice",
+        help="Isolate third-party overlays by masking */*::<repo> and unmasking explicit atoms",
+    )
+    add_common_arguments(p_slice, include_pretend=True, default_pretend=False, include_version=False)
+    p_slice.add_argument("repo", nargs="?", help="Target overlay name")
+    p_slice.add_argument("atoms", nargs="*", help="Package atoms to expose from <repo> (e.g. app-misc/foo)")
+    p_slice.add_argument("-l", "--list", dest="list_slices", action="store_true", help="List all active slices")
+    p_slice.add_argument("-a", "--append", action="store_true", help="Append atoms to existing slice")
+    p_slice.add_argument("-c", "--clear", metavar="REPO", help="Remove 80-tagane-<repo> slice drop-ins")
+    p_slice.add_argument("--priority", type=int, help="Pin priority = <N> in /etc/portage/repos.conf")
+    p_slice.add_argument("--force", action="store_true", help="Overwrite unmanaged drop-ins or slice core repos")
+
+    # tagane patch ...
+    p_patch = sub.add_parser("patch", help="Validate and manage /etc/portage/patches/<cat>/<pkg>/ diffs")
+    add_common_arguments(p_patch, include_pretend=True, default_pretend=False, include_version=False)
+    p_patch.add_argument(
+        "patch_action",
+        nargs="?",
+        choices=("list", "add", "remove"),
+        default="list",
+        help="Patch sub-action (default: list)",
+    )
+    p_patch.add_argument("package", nargs="?", help="Target package (<category>/<pkg> or <category>/<pkg-ver>)")
+    p_patch.add_argument("patch_file", nargs="?", help="Source diff file (add) or installed patch name (remove)")
+    p_patch.add_argument("-n", "--name", help="Override destination patch filename (e.g. 10-fix-build.patch)")
+    p_patch.add_argument("--all", dest="all_patches", action="store_true", help="Remove all patches for package")
+    p_patch.add_argument("--force", action="store_true", help="Overwrite existing patch file")
+
+    # tagane flag ...
+    p_flag = sub.add_parser("flag", help="Edit package.use / package.accept_keywords safely via flaggie")
+    add_common_arguments(p_flag, include_pretend=True, default_pretend=False, include_version=False)
+    p_flag.add_argument("flaggie_args", nargs=argparse.REMAINDER, help="Arguments forwarded to flaggie")
+
+    return parser
+
+
+def main(argv: list[str]) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    ctx = build_context("tagane", args, default_pretend=False)
+
+    cmd = args.subcommand or "slice"
+    dispatch = {
+        "repo": cmd_repo,
+        "slice": cmd_slice,
+        "patch": cmd_patch,
+        "flag": cmd_flag,
+    }
+    return dispatch[cmd](ctx, args)
+
+
+if __name__ == "__main__":
+    sys.exit(run_cli("tagane", main))

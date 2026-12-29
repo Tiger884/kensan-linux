@@ -1,0 +1,617 @@
+#!/usr/bin/env python3
+"""nagura — Kensan Linux safe cleanup utility for caches, deps, tmp, and chroots."""
+
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import sys
+from typing import Any
+
+from kensan_lib import (
+    KensanContext,
+    KensanError,
+    add_common_arguments,
+    build_context,
+    check_free_space_bytes,
+    format_bytes,
+    require_root,
+    require_tool,
+    run_capture,
+    run_cli,
+    run_interactive,
+    which_tool,
+)
+
+# Minimum free space threshold (16 MiB) on PKGDIR to warn/guard against Gentoo Bug #962937.
+_PKGDIR_LOW_SPACE_BYTES = 16 * 1024 * 1024
+_PKGDIR_CRITICAL_SPACE_BYTES = 2 * 1024 * 1024
+
+_FORBIDDEN_CHROOT_PATHS = frozenset({
+    "/",
+    "/bin",
+    "/boot",
+    "/dev",
+    "/etc",
+    "/home",
+    "/lib",
+    "/lib64",
+    "/mnt",
+    "/opt",
+    "/proc",
+    "/root",
+    "/run",
+    "/sbin",
+    "/srv",
+    "/sys",
+    "/tmp",
+    "/usr",
+    "/var",
+})
+
+
+def _portage_dir(ctx: KensanContext, var_name: str, fallback: str) -> Path:
+    if which_tool("portageq"):
+        res = run_capture(ctx, ["portageq", "envvar", var_name])
+        val = res.stdout.strip()
+        if res.returncode == 0 and val:
+            return Path(val)
+    return Path(fallback)
+
+
+def _dir_usage_bytes(root: Path) -> tuple[int, int]:
+    """Return (total_bytes, entry_count) under root without following symlinks."""
+    if not root.exists():
+        return 0, 0
+    total = 0
+    count = 0
+    for dirpath, _dirnames, filenames in os.walk(root, followlinks=False):
+        dp = Path(dirpath)
+        for fname in filenames:
+            count += 1
+            fp = dp / fname
+            try:
+                if not fp.is_symlink():
+                    total += fp.lstat().st_size
+            except OSError:
+                pass
+    return total, count
+
+
+def _find_mounts_under(ctx: KensanContext, target: Path, *, include_self: bool = True) -> list[str]:
+    """Return active mount target paths inside target, deepest first."""
+    resolved = str(target.resolve())
+    mounts: set[str] = set()
+
+    def _matches(mp: str) -> bool:
+        if mp.startswith(resolved + "/"):
+            return True
+        return include_self and mp == resolved
+
+    if which_tool("findmnt"):
+        res = run_capture(ctx, ["findmnt", "-R", "-n", "-r", "-o", "TARGET", "--target", resolved])
+        if res.returncode == 0:
+            for raw in res.stdout.splitlines():
+                mnt = raw.strip()
+                if mnt and _matches(mnt):
+                    mounts.add(mnt)
+
+    # Secondary verification directly from /proc/self/mountinfo against edge cases.
+    mountinfo = Path("/proc/self/mountinfo")
+    if mountinfo.is_file():
+        try:
+            for line in mountinfo.read_text(encoding="utf-8", errors="replace").splitlines():
+                parts = line.split(" ")
+                if len(parts) >= 5:
+                    # Decode octal escapes like \040 for spaces in mountinfo
+                    mp = parts[4].replace("\\040", " ").replace("\\011", "\t")
+                    if _matches(mp):
+                        mounts.add(mp)
+        except OSError:
+            pass
+
+    return sorted(mounts, key=lambda p: (p.count("/"), len(p)), reverse=True)
+
+
+def _active_portage_builds() -> list[tuple[int, str]]:
+    """Inspect /proc for running emerge/ebuild/sandbox build processes."""
+    active: list[tuple[int, str]] = []
+    my_pid = os.getpid()
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        return active
+    for entry in proc_root.iterdir():
+        if not entry.name.isdigit():
+            continue
+        pid = int(entry.name)
+        if pid == my_pid:
+            continue
+        try:
+            raw_cmd = (entry / "cmdline").read_bytes()
+        except OSError:
+            continue
+        if not raw_cmd:
+            continue
+        tokens = [t.decode("utf-8", errors="replace") for t in raw_cmd.split(b"\x00") if t]
+        if not tokens:
+            continue
+        exe_names = {Path(tok).name for tok in tokens[:2]}
+        if exe_names & {"emerge", "ebuild", "sandbox"}:
+            active.append((pid, " ".join(tokens[:4])))
+    return active
+
+
+def cmd_status(ctx: KensanContext, _args: argparse.Namespace) -> int:
+    distdir = _portage_dir(ctx, "DISTDIR", "/var/cache/distfiles")
+    pkgdir = _portage_dir(ctx, "PKGDIR", "/var/cache/binpkgs")
+    tmpdir = _portage_dir(ctx, "PORTAGE_TMPDIR", "/var/tmp") / "portage"
+
+    entries: list[dict[str, Any]] = []
+    for label, path in (("DISTDIR", distdir), ("PKGDIR", pkgdir), ("PORTAGE_TMPDIR", tmpdir)):
+        used, count = _dir_usage_bytes(path)
+        avail, total = check_free_space_bytes(path)
+        entries.append({
+            "name": label,
+            "path": str(path),
+            "exists": path.exists(),
+            "used_bytes": used,
+            "used_human": format_bytes(used),
+            "files": count,
+            "fs_avail_bytes": avail,
+            "fs_avail_human": format_bytes(avail),
+            "fs_total_bytes": total,
+            "fs_total_human": format_bytes(total),
+        })
+
+    if ctx.json_mode:
+        ctx.emit_json({"tool": "nagura", "action": "status", "targets": entries})
+        return 0
+
+    ctx.section("Portage Storage & Cache Footprint")
+    for item in entries:
+        state = f"{item['used_human']} ({item['files']} files), free on volume: {item['fs_avail_human']}"
+        if not item["exists"]:
+            state = f"not created yet (free on volume: {item['fs_avail_human']})"
+        ctx.kv(f"{item['name']} [{item['path']}]", state)
+        if item["name"] == "PKGDIR" and item["fs_avail_bytes"] < _PKGDIR_LOW_SPACE_BYTES:
+            ctx.warn(
+                f"Low free space on PKGDIR ({item['fs_avail_human']}). "
+                "Clean PORTAGE_TMPDIR first to avoid eclean-pkg failure on full volumes (Bug #962937)."
+            )
+    return 0
+
+
+def cmd_dist(ctx: KensanContext, args: argparse.Namespace) -> int:
+    eclean_dist = require_tool("eclean-dist", "app-portage/gentoolkit")
+    if not ctx.pretend:
+        require_root(ctx, "clean distfiles cache")
+
+    cmd = [eclean_dist]
+    if ctx.pretend:
+        cmd.append("--pretend")
+    if args.deep:
+        cmd.append("--deep")
+    if args.time_limit:
+        cmd.extend(["--time-limit", args.time_limit])
+    if args.extra_args:
+        cmd.extend(args.extra_args)
+
+    if ctx.json_mode:
+        res = run_capture(ctx, cmd, strip_codes=True)
+        ctx.emit_json({
+            "tool": "nagura",
+            "action": "dist",
+            "pretend": ctx.pretend,
+            "command": cmd,
+            "returncode": res.returncode,
+            "stdout": res.stdout,
+            "stderr": res.stderr,
+        })
+        return res.returncode
+
+    ctx.info("Inspecting source distfiles cache via eclean-dist...")
+    return run_interactive(ctx, cmd)
+
+
+def cmd_pkg(ctx: KensanContext, args: argparse.Namespace) -> int:
+    eclean_pkg = require_tool("eclean-pkg", "app-portage/gentoolkit")
+    if not ctx.pretend:
+        require_root(ctx, "clean binary packages cache")
+
+    pkgdir = _portage_dir(ctx, "PKGDIR", "/var/cache/binpkgs")
+    avail, _total = check_free_space_bytes(pkgdir)
+
+    if avail < _PKGDIR_CRITICAL_SPACE_BYTES:
+        msg = (
+            f"PKGDIR volume '{pkgdir}' has critically low free space ({format_bytes(avail)}). "
+            "eclean-pkg fails when writing updated Packages index on a 100% full filesystem "
+            "(Gentoo Bug #962937). Free temporary build space first with 'nagura tmp --execute'."
+        )
+        if not args.force:
+            raise KensanError(msg, details={"pkgdir": str(pkgdir), "avail_bytes": avail})
+        ctx.warn(msg)
+    elif avail < _PKGDIR_LOW_SPACE_BYTES:
+        ctx.warn(
+            f"PKGDIR volume '{pkgdir}' has only {format_bytes(avail)} free "
+            "(guarding against Gentoo Bug #962937)."
+        )
+
+    cmd = [eclean_pkg]
+    if ctx.pretend:
+        cmd.append("--pretend")
+    if args.deep:
+        cmd.append("--deep")
+    if args.time_limit:
+        cmd.extend(["--time-limit", args.time_limit])
+    if args.extra_args:
+        cmd.extend(args.extra_args)
+
+    if ctx.json_mode:
+        res = run_capture(ctx, cmd, strip_codes=True)
+        ctx.emit_json({
+            "tool": "nagura",
+            "action": "pkg",
+            "pretend": ctx.pretend,
+            "pkgdir": str(pkgdir),
+            "avail_bytes": avail,
+            "command": cmd,
+            "returncode": res.returncode,
+            "stdout": res.stdout,
+            "stderr": res.stderr,
+        })
+        return res.returncode
+
+    ctx.info("Inspecting binary package cache via eclean-pkg...")
+    return run_interactive(ctx, cmd)
+
+
+def cmd_deps(ctx: KensanContext, args: argparse.Namespace) -> int:
+    emerge = require_tool("emerge", "sys-apps/portage")
+    if not ctx.pretend:
+        require_root(ctx, "remove orphan dependencies (emerge --depclean)")
+
+    cmd = [emerge, "--depclean"]
+    if ctx.pretend:
+        cmd.append("--pretend")
+    elif not args.yes and not ctx.json_mode:
+        cmd.append("--ask")
+    if ctx.verbose:
+        cmd.append("--verbose")
+    if args.jobs is not None:
+        cmd.append(f"--jobs={args.jobs}")
+    if args.extra_args:
+        cmd.extend(args.extra_args)
+
+    if ctx.json_mode:
+        if not ctx.pretend and not args.yes:
+            raise KensanError("Refusing non-pretend 'nagura deps --json' without '--yes'.")
+        res = run_capture(ctx, cmd, strip_codes=True)
+        ctx.emit_json({
+            "tool": "nagura",
+            "action": "deps",
+            "pretend": ctx.pretend,
+            "command": cmd,
+            "returncode": res.returncode,
+            "stdout": res.stdout,
+            "stderr": res.stderr,
+        })
+        return res.returncode
+
+    return run_interactive(ctx, cmd)
+
+
+def cmd_tmp(ctx: KensanContext, args: argparse.Namespace) -> int:
+    tmpdir = _portage_dir(ctx, "PORTAGE_TMPDIR", "/var/tmp") / "portage"
+    if not ctx.pretend:
+        require_root(ctx, f"clean Portage build directory '{tmpdir}'")
+
+    active = _active_portage_builds()
+    if active and not args.force:
+        procs = ", ".join(f"PID {pid} ({cmd})" for pid, cmd in active[:3])
+        raise KensanError(
+            f"Active Portage build detected ({procs}); refusing to clean '{tmpdir}' without --force."
+        )
+
+    # Allow /var/tmp/portage itself to be a tmpfs mountpoint; only block nested submounts.
+    mounts = _find_mounts_under(ctx, tmpdir, include_self=False) if tmpdir.exists() else []
+    if mounts:
+        raise KensanError(
+            f"Active mount points found inside '{tmpdir}': {', '.join(mounts)}. "
+            "Unmount them first with 'nagura chroot --umount-only'."
+        )
+
+    children = sorted(tmpdir.iterdir()) if tmpdir.is_dir() else []
+    used_bytes, file_count = _dir_usage_bytes(tmpdir)
+
+    if ctx.json_mode:
+        removed: list[str] = []
+        if not ctx.pretend:
+            for item in children:
+                if item.is_dir() and not item.is_symlink():
+                    shutil.rmtree(item)
+                else:
+                    item.unlink()
+                removed.append(str(item))
+        ctx.emit_json({
+            "tool": "nagura",
+            "action": "tmp",
+            "pretend": ctx.pretend,
+            "path": str(tmpdir),
+            "entries": [str(c) for c in children],
+            "reclaimable_bytes": used_bytes,
+            "reclaimable_human": format_bytes(used_bytes),
+            "files": file_count,
+            "removed": removed,
+        })
+        return 0
+
+    if not children:
+        ctx.ok(f"Portage build directory '{tmpdir}' is already clean.")
+        return 0
+
+    if ctx.pretend:
+        ctx.info(
+            f"Would remove {len(children)} top-level item(s) in '{tmpdir}' "
+            f"({format_bytes(used_bytes)} across {file_count} files):"
+        )
+        for item in children:
+            ctx.kv(item.name, str(item))
+        return 0
+
+    for item in children:
+        if item.is_dir() and not item.is_symlink():
+            shutil.rmtree(item)
+        else:
+            item.unlink()
+    ctx.ok(f"Cleaned {len(children)} item(s) from '{tmpdir}' ({format_bytes(used_bytes)} reclaimed).")
+    return 0
+
+
+def _validate_chroot_path(raw_path: str) -> Path:
+    candidate = Path(raw_path)
+    if not candidate.exists():
+        raise KensanError(f"Chroot directory '{raw_path}' does not exist.")
+    resolved = candidate.resolve()
+    resolved_str = str(resolved)
+    if resolved_str in _FORBIDDEN_CHROOT_PATHS or len(resolved.parts) < 3:
+        raise KensanError(
+            f"Safety guard blocked operation on protected system path '{resolved_str}' "
+            "(chroot target must be at least 2 levels deep, e.g. /mnt/kensan-chroot)."
+        )
+    if not resolved.is_dir():
+        raise KensanError(f"Chroot target '{resolved_str}' is not a directory.")
+
+    cwd = Path.cwd().resolve()
+    if cwd == resolved or str(cwd).startswith(resolved_str + "/"):
+        raise KensanError(
+            f"Current working directory '{cwd}' is inside '{resolved_str}'; cd out first."
+        )
+    return resolved
+
+
+def cmd_chroot(ctx: KensanContext, args: argparse.Namespace) -> int:
+    target = _validate_chroot_path(args.path)
+    if not ctx.pretend:
+        require_root(ctx, f"unmount/clean chroot '{target}'")
+
+    mounts = _find_mounts_under(ctx, target)
+    umount_bin = require_tool("umount", "sys-apps/util-linux")
+
+    if ctx.pretend:
+        if ctx.json_mode:
+            ctx.emit_json({
+                "tool": "nagura",
+                "action": "chroot",
+                "pretend": True,
+                "target": str(target),
+                "umount_only": args.umount_only,
+                "active_mounts": mounts,
+            })
+            return 0
+
+        if mounts:
+            ctx.info(f"Found {len(mounts)} active mount point(s) inside '{target}':")
+            for mp in mounts:
+                ctx.kv("umount", mp)
+        else:
+            ctx.info(f"No active mount points detected under '{target}'.")
+
+        if args.umount_only:
+            ctx.info(f"Would stop after unmounting '{target}' (--umount-only).")
+        else:
+            ctx.info(f"Would delete chroot directory tree '{target}' after verifying 0 active mounts.")
+        return 0
+
+    # Execute recursive unmounting from deepest mount point upward.
+    unmounted: list[str] = []
+    for mp in mounts:
+        # Re-check because a previous `umount -R` may have already detached nested submounts.
+        current_mounts = _find_mounts_under(ctx, target)
+        if mp not in current_mounts:
+            continue
+        res = run_capture(ctx, [umount_bin, "-R", mp])
+        if res.returncode != 0:
+            raise KensanError(
+                f"Failed to unmount '{mp}' (rc={res.returncode}): {res.stderr.strip() or res.stdout.strip()}. "
+                f"Aborting removal of '{target}' to protect host filesystems."
+            )
+        unmounted.append(mp)
+
+    # Mandatory post-umount safety verification before any destructive removal.
+    remaining = _find_mounts_under(ctx, target)
+    if remaining:
+        raise KensanError(
+            f"Safety abort: {len(remaining)} mount point(s) remain active under '{target}': "
+            f"{', '.join(remaining)}. Refusing to delete directory."
+        )
+
+    deleted = False
+    if not args.umount_only:
+        shutil.rmtree(target)
+        deleted = True
+
+    if ctx.json_mode:
+        ctx.emit_json({
+            "tool": "nagura",
+            "action": "chroot",
+            "pretend": False,
+            "target": str(target),
+            "unmounted": unmounted,
+            "deleted": deleted,
+        })
+        return 0
+
+    if unmounted:
+        ctx.ok(f"Safely unmounted {len(unmounted)} mount point(s) under '{target}'.")
+    if deleted:
+        ctx.ok(f"Removed chroot directory '{target}'.")
+    else:
+        ctx.ok(f"Chroot '{target}' has 0 active mounts (--umount-only).")
+    return 0
+
+
+def cmd_kernels(ctx: KensanContext, args: argparse.Namespace) -> int:
+    eclean_kernel = which_tool("eclean-kernel")
+    if eclean_kernel is None:
+        raise KensanError(
+            "Kernel cleanup submodule requires 'app-admin/eclean-kernel[zstd]' "
+            "(enable USE='kernels' on app-kensan/nagura; targeted for Kensan v0.0.3+)."
+        )
+    if not ctx.pretend:
+        require_root(ctx, "clean old kernels via eclean-kernel")
+
+    cmd = [eclean_kernel]
+    if ctx.pretend:
+        cmd.append("--pretend")
+    if args.keep is not None:
+        cmd.extend(["--num", str(args.keep)])
+    if args.extra_args:
+        cmd.extend(args.extra_args)
+
+    if ctx.json_mode:
+        res = run_capture(ctx, cmd, strip_codes=True)
+        ctx.emit_json({
+            "tool": "nagura",
+            "action": "kernels",
+            "pretend": ctx.pretend,
+            "command": cmd,
+            "returncode": res.returncode,
+            "stdout": res.stdout,
+            "stderr": res.stderr,
+        })
+        return res.returncode
+
+    return run_interactive(ctx, cmd)
+
+
+def cmd_all(ctx: KensanContext, args: argparse.Namespace) -> int:
+    if ctx.json_mode:
+        raise KensanError("Run individual subcommands (status, dist, pkg, tmp, deps) with --json.")
+    ns_cache = argparse.Namespace(deep=args.deep, time_limit=None, force=False, extra_args=[])
+    ns_tmp = argparse.Namespace(force=False)
+    ns_deps = argparse.Namespace(yes=args.yes, jobs=None, extra_args=[])
+
+    rc = 0
+    for title, fn, sub_ns in (
+        ("Source Distfiles (dist)", cmd_dist, ns_cache),
+        ("Binary Packages (pkg)", cmd_pkg, ns_cache),
+        ("Portage Build Directory (tmp)", cmd_tmp, ns_tmp),
+        ("Orphan Dependencies (deps)", cmd_deps, ns_deps),
+    ):
+        ctx.section(title)
+        step_rc = fn(ctx, sub_ns)
+        if step_rc != 0 and rc == 0:
+            rc = step_rc
+    return rc
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="nagura",
+        description=(
+            "Kensan Linux cleanup utility for Portage caches, orphan dependencies, and chroots. "
+            "Destructive commands run in --pretend mode by default; pass -x/--execute to apply."
+        ),
+    )
+    add_common_arguments(parser, include_pretend=True, default_pretend=True, include_version=True)
+    sub = parser.add_subparsers(dest="subcommand")
+
+    p_status = sub.add_parser("status", help="Show cache sizes and free volume space (read-only)")
+    add_common_arguments(p_status, include_pretend=False, include_version=False)
+
+    p_dist = sub.add_parser("dist", help="Clean obsolete distfiles via eclean-dist")
+    add_common_arguments(p_dist, include_pretend=True, default_pretend=True, include_version=False)
+    p_dist.add_argument("-d", "--deep", action="store_true", help="Remove distfiles of uninstalled packages")
+    p_dist.add_argument("-t", "--time-limit", help="Keep files newer than time limit (e.g. 1m, 2w)")
+    p_dist.add_argument("extra_args", nargs=argparse.REMAINDER, help="Extra flags passed to eclean-dist")
+
+    p_pkg = sub.add_parser("pkg", help="Clean obsolete binary packages via eclean-pkg (Bug #962937 safe)")
+    add_common_arguments(p_pkg, include_pretend=True, default_pretend=True, include_version=False)
+    p_pkg.add_argument("-d", "--deep", action="store_true", help="Remove binpkgs of uninstalled packages")
+    p_pkg.add_argument("-t", "--time-limit", help="Keep binpkgs newer than time limit (e.g. 1m)")
+    p_pkg.add_argument("--force", action="store_true", help="Proceed even if PKGDIR free space is critical")
+    p_pkg.add_argument("extra_args", nargs=argparse.REMAINDER, help="Extra flags passed to eclean-pkg")
+
+    p_deps = sub.add_parser("deps", help="Remove orphan dependencies via emerge --depclean")
+    add_common_arguments(p_deps, include_pretend=True, default_pretend=True, include_version=False)
+    p_deps.add_argument("-y", "--yes", action="store_true", help="Run without interactive --ask prompt")
+    p_deps.add_argument("-j", "--jobs", type=int, help="Parallel unmerge jobs (Portage 3.0.84+)")
+    p_deps.add_argument("extra_args", nargs=argparse.REMAINDER, help="Extra flags passed to emerge --depclean")
+
+    p_tmp = sub.add_parser("tmp", help="Safely clean /var/tmp/portage build directories")
+    add_common_arguments(p_tmp, include_pretend=True, default_pretend=True, include_version=False)
+    p_tmp.add_argument("--force", action="store_true", help="Clean even if Portage processes appear active")
+
+    p_chroot = sub.add_parser("chroot", help="Recursively unmount and remove a build chroot safely")
+    add_common_arguments(p_chroot, include_pretend=True, default_pretend=True, include_version=False)
+    p_chroot.add_argument("path", help="Target chroot directory path")
+    p_chroot.add_argument(
+        "-u",
+        "--umount-only",
+        action="store_true",
+        help="Only detach active mount points inside chroot without deleting files",
+    )
+
+    p_kernels = sub.add_parser("kernels", help="Clean old kernels via eclean-kernel (v0.0.3+ / USE=kernels)")
+    add_common_arguments(p_kernels, include_pretend=True, default_pretend=True, include_version=False)
+    p_kernels.add_argument("-n", "--keep", type=int, default=2, help="Number of newest kernels to keep (default: 2)")
+    p_kernels.add_argument("extra_args", nargs=argparse.REMAINDER, help="Extra flags passed to eclean-kernel")
+
+    p_all = sub.add_parser("all", help="Run dist, pkg, tmp, and deps cleanup sequence")
+    add_common_arguments(p_all, include_pretend=True, default_pretend=True, include_version=False)
+    p_all.add_argument("-d", "--deep", action="store_true", help="Enable --deep on dist and pkg cleanup")
+    p_all.add_argument("-y", "--yes", action="store_true", help="Skip --ask on emerge --depclean")
+
+    return parser
+
+
+def _clean_remainder(ns: argparse.Namespace) -> None:
+    extra = getattr(ns, "extra_args", None)
+    if extra and extra[0] == "--":
+        ns.extra_args = extra[1:]
+
+
+def main(argv: list[str]) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    _clean_remainder(args)
+    ctx = build_context("nagura", args, default_pretend=True)
+
+    cmd = args.subcommand or "status"
+    dispatch = {
+        "status": cmd_status,
+        "dist": cmd_dist,
+        "pkg": cmd_pkg,
+        "deps": cmd_deps,
+        "tmp": cmd_tmp,
+        "chroot": cmd_chroot,
+        "kernels": cmd_kernels,
+        "all": cmd_all,
+    }
+    return dispatch[cmd](ctx, args)
+
+
+if __name__ == "__main__":
+    sys.exit(run_cli("nagura", main))

@@ -1,4 +1,4 @@
-# /etc/portage/color.map — Kensan Linux 0.0.1
+# /etc/portage/color.map — Kensan Linux 0.0.2
 GOOD = teal bold
 INFORM = teal
 HILITE = white bold

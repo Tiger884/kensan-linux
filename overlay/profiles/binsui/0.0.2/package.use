@@ -1,0 +1,17 @@
+# Keep git free of Rust toolchain (dev-vcs/git-2.56+ enables USE=rust by default)
+dev-vcs/git -rust
+
+# Isolate dracut from Rust (dracut-cpio), Ruby (asciidoctor), and systemd
+sys-kernel/dracut -dracut-cpio -asciidoctor -systemd
+
+# Block experimental efistub hook (uefi-mkconfig -> virt-firmware -> cryptography -> Rust)
+sys-kernel/installkernel -efistub
+
+# Block systemd-only prebuilt UKI on distribution binary kernel
+sys-kernel/gentoo-kernel-bin -generic-uki
+
+# Keep topology tools free of X11 GUI dependencies
+sys-apps/hwloc -X
+
+# Ensure zstd initramfs decompression support for kernel cleanup
+app-admin/eclean-kernel zstd

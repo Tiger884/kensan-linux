@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="project">
+		<email>kensan@kensan-linux.org</email>
+		<name>Kensan Linux Project</name>
+	</maintainer>
+	<use>
+		<flag name="eix">Enable <pkg>app-portage/eix</pkg> indexing across Kensan CLI tools</flag>
+		<flag name="nagura">Include <pkg>app-kensan/nagura</pkg> cache, depclean, and chroot cleaner</flag>
+		<flag name="tagane">Include <pkg>app-kensan/tagane</pkg> overlay, slicing, and user-patch manager</flag>
+		<flag name="tamegi">Include <pkg>app-kensan/tamegi</pkg> system integrity doctor</flag>
+		<flag name="uchigumo">Include <pkg>app-kensan/uchigumo</pkg> CPU flag profiler</flag>
+		<flag name="uki">Pull OpenRC-compatible Unified Kernel Image foundation (<pkg>sys-apps/systemd-utils</pkg>, <pkg>sys-kernel/dracut</pkg>, <pkg>sys-kernel/installkernel</pkg>)</flag>
+	</use>
+	<upstream>
+		<remote-id type="github">Tiger884/kensan-linux</remote-id>
+	</upstream>
+</pkgmetadata>

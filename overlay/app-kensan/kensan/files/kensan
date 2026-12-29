@@ -1,0 +1,525 @@
+#!/usr/bin/env python3
+"""kensan — Central CLI orchestrator for Kensan Linux (sync, build, profile, audit)."""
+
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import sys
+from typing import Any
+
+from kensan_lib import (
+    KensanContext,
+    KensanError,
+    add_common_arguments,
+    build_context,
+    require_root,
+    require_tool,
+    run_capture,
+    run_cli,
+    run_interactive,
+    which_tool,
+)
+
+# Packages watched during `kensan audit` to verify Target OS minimalism invariants.
+_HEAVY_FOOTPRINT_WATCHLIST = (
+    "sys-apps/systemd",
+    "dev-lang/rust",
+    "dev-lang/rust-bin",
+    "virtual/rust",
+    "llvm-core/clang",
+    "llvm-core/llvm",
+    "dev-lang/go",
+    "dev-lang/ruby",
+    "x11-libs/libX11",
+)
+
+
+def _emerge_supported_flags() -> set[str]:
+    """Detect optional emerge flags supported by the installed Portage version."""
+    supported: set[str] = set()
+    try:
+        import inspect
+        import _emerge.main as emerge_main  # type: ignore[import-not-found]
+
+        src = inspect.getsource(emerge_main)
+        for flag in ("--cycle-break", "--binpkg-respect-user-patches", "--status"):
+            if f'"{flag}"' in src or f"'{flag}'" in src:
+                supported.add(flag)
+    except Exception:
+        pass
+    return supported
+
+
+def _read_os_release() -> dict[str, str]:
+    data: dict[str, str] = {}
+    for candidate in (Path("/etc/os-release"), Path("/usr/lib/os-release")):
+        if candidate.is_file():
+            for line in candidate.read_text(encoding="utf-8", errors="replace").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                data[k.strip()] = v.strip().strip('"').strip("'")
+            break
+    return data
+
+
+def _read_active_profile() -> dict[str, str]:
+    link = Path("/etc/portage/make.profile")
+    raw_target = ""
+    resolved = ""
+    if link.is_symlink():
+        raw_target = os.readlink(link)
+    if link.exists():
+        resolved = str(link.resolve())
+
+    short_name = resolved or raw_target or "(unset)"
+    if "/profiles/" in short_name:
+        repo_part, prof_part = short_name.rsplit("/profiles/", 1)
+        repo_name_file = Path(repo_part) / "profiles" / "repo_name"
+        if repo_name_file.is_file():
+            repo_id = repo_name_file.read_text(encoding="utf-8", errors="replace").strip()
+            short_name = f"{repo_id}:{prof_part}"
+        else:
+            short_name = prof_part
+    return {"profile": short_name, "symlink": raw_target, "resolved_path": resolved}
+
+
+def cmd_sync(ctx: KensanContext, args: argparse.Namespace) -> int:
+    emaint = require_tool("emaint", "sys-apps/portage")
+    require_root(ctx, "synchronize Portage repositories")
+
+    if args.repo:
+        cmd = [emaint, "sync", "-r", args.repo]
+    else:
+        cmd = [emaint, "sync", "-a"]
+
+    eix_cache = Path("/var/cache/eix/portage.eix")
+    eix_prev = Path("/var/cache/eix/portage.eix.previous")
+    has_eix = which_tool("eix-update") is not None
+    pre_mtime = eix_cache.stat().st_mtime_ns if (has_eix and eix_cache.is_file()) else None
+
+    if ctx.pretend:
+        if ctx.json_mode:
+            ctx.emit_json({
+                "tool": "kensan",
+                "action": "sync",
+                "pretend": True,
+                "command": cmd,
+                "eix_enabled": has_eix,
+            })
+            return 0
+        return run_interactive(ctx, cmd, respect_pretend=True)
+
+    # Snapshot previous eix cache in case postsync hook has not run yet.
+    if has_eix and eix_cache.is_file():
+        try:
+            shutil.copy2(eix_cache, eix_prev)
+        except OSError:
+            pass
+
+    if ctx.json_mode:
+        res = run_capture(ctx, cmd, strip_codes=True)
+        eix_diff_out = ""
+        if res.returncode == 0 and has_eix:
+            post_mtime = eix_cache.stat().st_mtime_ns if eix_cache.is_file() else None
+            if post_mtime == pre_mtime:
+                run_capture(ctx, ["eix-update", "-q"], strip_codes=True)
+            if which_tool("eix-diff") and eix_prev.is_file() and eix_cache.is_file():
+                diff_res = run_capture(ctx, ["eix-diff", str(eix_prev), str(eix_cache)], strip_codes=True)
+                eix_diff_out = diff_res.stdout.strip()
+        ctx.emit_json({
+            "tool": "kensan",
+            "action": "sync",
+            "pretend": False,
+            "command": cmd,
+            "returncode": res.returncode,
+            "stdout": res.stdout,
+            "stderr": res.stderr,
+            "eix_diff": eix_diff_out,
+        })
+        return res.returncode
+
+    ctx.info("Synchronizing Portage repositories via emaint...")
+    rc = run_interactive(ctx, cmd)
+    if rc != 0:
+        return rc
+
+    if has_eix:
+        post_mtime = eix_cache.stat().st_mtime_ns if eix_cache.is_file() else None
+        if post_mtime == pre_mtime:
+            ctx.info("Refreshing eix package index...")
+            run_interactive(ctx, ["eix-update"])
+        if not args.no_diff and which_tool("eix-diff") and eix_prev.is_file() and eix_cache.is_file():
+            ctx.section("Repository Sync Summary (eix-diff)")
+            run_interactive(ctx, ["eix-diff", str(eix_prev), str(eix_cache)])
+
+    if which_tool("env-update"):
+        run_capture(ctx, ["env-update"])
+    ctx.ok("Repository synchronization completed.")
+    return 0
+
+
+def cmd_build(ctx: KensanContext, args: argparse.Namespace) -> int:
+    emerge = require_tool("emerge", "sys-apps/portage")
+    supported = _emerge_supported_flags()
+
+    if args.status:
+        if "--status" in supported:
+            if ctx.json_mode:
+                res = run_capture(ctx, [emerge, "--status"], strip_codes=True)
+                ctx.emit_json({
+                    "tool": "kensan",
+                    "action": "build-status",
+                    "backend": "emerge --status",
+                    "returncode": res.returncode,
+                    "output": res.stdout.strip(),
+                })
+                return res.returncode
+            return run_interactive(ctx, [emerge, "--status"])
+
+        qlop = require_tool("qlop", "app-portage/portage-utils")
+        if ctx.json_mode:
+            res = run_capture(ctx, [qlop, "-r"], strip_codes=True)
+            ctx.emit_json({
+                "tool": "kensan",
+                "action": "build-status",
+                "backend": "qlop -r",
+                "returncode": res.returncode,
+                "output": res.stdout.strip(),
+            })
+            return res.returncode
+        return run_interactive(ctx, [qlop, "-r"])
+
+    if not ctx.pretend:
+        require_root(ctx, "emerge packages")
+
+    targets = [t for t in (args.targets or []) if t != "--"]
+    is_world_upgrade = not targets or targets == ["@world"] or targets == ["world"]
+
+    cmd: list[str] = [emerge]
+    if ctx.pretend:
+        cmd.append("--pretend")
+    elif not args.yes and not ctx.json_mode:
+        cmd.append("--ask")
+
+    cmd.append("--verbose")
+
+    if is_world_upgrade:
+        targets = ["@world"]
+        cmd.extend(["--update", "--deep", "--newuse"])
+    elif args.update:
+        cmd.extend(["--update", "--deep", "--newuse"])
+
+    if args.oneshot:
+        cmd.append("--oneshot")
+    if args.jobs is not None:
+        cmd.append(f"--jobs={args.jobs}")
+    if args.usepkg:
+        cmd.append("--usepkg")
+
+    if "--binpkg-respect-user-patches" in supported:
+        cmd.append("--binpkg-respect-user-patches=y")
+    if not args.no_cycle_break and "--cycle-break" in supported:
+        cmd.append("--cycle-break=y")
+
+    cmd.extend(targets)
+
+    if ctx.json_mode:
+        if not ctx.pretend and not args.yes:
+            raise KensanError("Refusing non-pretend 'kensan build --json' without '--yes'.")
+        res = run_capture(ctx, cmd, strip_codes=True)
+        ctx.emit_json({
+            "tool": "kensan",
+            "action": "build",
+            "pretend": ctx.pretend,
+            "command": cmd,
+            "returncode": res.returncode,
+            "stdout": res.stdout,
+            "stderr": res.stderr,
+        })
+        return res.returncode
+
+    return run_interactive(ctx, cmd)
+
+
+def cmd_profile(ctx: KensanContext, args: argparse.Namespace) -> int:
+    eselect = require_tool("eselect", "app-admin/eselect")
+    action = args.profile_action or "show"
+
+    if action == "show":
+        prof = _read_active_profile()
+        if ctx.json_mode:
+            ctx.emit_json({"tool": "kensan", "action": "profile", "subaction": "show", **prof})
+            return 0
+        ctx.section("Active Portage Profile")
+        ctx.kv("Profile", prof["profile"])
+        if prof["resolved_path"]:
+            ctx.kv("Resolved Path", prof["resolved_path"])
+        return 0
+
+    if action == "list":
+        res = run_capture(ctx, [eselect, "profile", "list"], strip_codes=True)
+        if res.returncode != 0:
+            raise KensanError(f"eselect profile list failed: {res.stderr.strip()}")
+        lines = res.stdout.splitlines()
+        if args.kensan_only:
+            lines = [ln for ln in lines if "kensan:" in ln or "binsui" in ln or ln.startswith("Available")]
+        if ctx.json_mode:
+            ctx.emit_json({
+                "tool": "kensan",
+                "action": "profile",
+                "subaction": "list",
+                "kensan_only": args.kensan_only,
+                "lines": [ln.strip() for ln in lines if ln.strip()],
+            })
+            return 0
+        for ln in lines:
+            print(ln)
+        return 0
+
+    if action == "set":
+        if not args.target:
+            raise KensanError("Usage: kensan profile set <profile-name-or-number>")
+        require_root(ctx, f"switch Portage profile to '{args.target}'")
+        cmd = [eselect, "profile", "set"]
+        if args.force:
+            cmd.append("--force")
+        cmd.append(args.target)
+
+        if ctx.pretend:
+            if ctx.json_mode:
+                ctx.emit_json({
+                    "tool": "kensan",
+                    "action": "profile",
+                    "subaction": "set",
+                    "pretend": True,
+                    "target": args.target,
+                    "command": cmd,
+                })
+                return 0
+            return run_interactive(ctx, cmd, respect_pretend=True)
+
+        rc = run_interactive(ctx, cmd)
+        if rc == 0 and which_tool("env-update"):
+            run_capture(ctx, ["env-update"])
+            ctx.ok(f"Switched active profile to '{args.target}' and refreshed environment.")
+        return rc
+
+    raise KensanError(f"Unknown profile action: {action}")
+
+
+def _list_vdb_packages() -> list[str]:
+    vdb = Path("/var/db/pkg")
+    pkgs: list[str] = []
+    if not vdb.is_dir():
+        return pkgs
+    for cat_dir in sorted(vdb.iterdir()):
+        if not cat_dir.is_dir() or cat_dir.name.startswith("."):
+            continue
+        for pkg_dir in sorted(cat_dir.iterdir()):
+            if pkg_dir.is_dir():
+                pkgs.append(f"{cat_dir.name}/{pkg_dir.name}")
+    return pkgs
+
+
+def _strip_pkg_version(cpv: str) -> str:
+    """Extract category/pn from category/pf in VDB."""
+    import re
+
+    m = re.match(r"^([^/]+/.+?)-[0-9][0-9A-Za-z._-]*$", cpv)
+    return m.group(1) if m else cpv
+
+
+def cmd_audit(ctx: KensanContext, args: argparse.Namespace) -> int:
+    os_rel = _read_os_release()
+    prof = _read_active_profile()
+
+    repos: list[dict[str, str]] = []
+    if which_tool("portageq"):
+        res = run_capture(ctx, ["portageq", "get_repos", "/"])
+        if res.returncode == 0:
+            for rname in res.stdout.split():
+                p_res = run_capture(ctx, ["portageq", "get_repo_path", "/", rname])
+                repos.append({"name": rname, "path": p_res.stdout.strip()})
+
+    vdb_cpvs = _list_vdb_packages()
+    vdb_cps = {_strip_pkg_version(cpv): cpv for cpv in vdb_cpvs}
+    kensan_pkgs = [cpv for cpv in vdb_cpvs if cpv.startswith("app-kensan/")]
+    heavy_present = [
+        vdb_cps[watch] for watch in _HEAVY_FOOTPRINT_WATCHLIST if watch in vdb_cps
+    ]
+
+    recent_ops: list[str] = []
+    if which_tool("qlop"):
+        q_res = run_capture(ctx, ["qlop", "-m", "-l"], strip_codes=True)
+        if q_res.returncode == 0:
+            all_lines = [ln.strip() for ln in q_res.stdout.splitlines() if ln.strip()]
+            recent_ops = all_lines[-args.limit :]
+
+    report: dict[str, Any] = {
+        "tool": "kensan",
+        "action": "audit",
+        "os": {
+            "pretty_name": os_rel.get("PRETTY_NAME", "Unknown"),
+            "version_id": os_rel.get("VERSION_ID", "Unknown"),
+            "id": os_rel.get("ID", "Unknown"),
+        },
+        "profile": prof,
+        "repositories": repos,
+        "vdb": {
+            "total_installed": len(vdb_cpvs),
+            "kensan_packages": kensan_pkgs,
+            "heavy_watchlist_present": heavy_present,
+            "minimalism_clean": len(heavy_present) == 0,
+        },
+        "recent_merges": recent_ops,
+    }
+
+    if ctx.json_mode:
+        ctx.emit_json(report)
+        return 0
+
+    ctx.section("Kensan System Audit")
+    ctx.kv("Distribution", f"{report['os']['pretty_name']} (ID={report['os']['id']})")
+    ctx.kv("Active Profile", prof["profile"])
+    ctx.kv(
+        "Repositories",
+        ", ".join(f"{r['name']} ({r['path']})" for r in repos) if repos else "(none detected)",
+    )
+    ctx.kv("Installed Packages (VDB)", len(vdb_cpvs))
+    ctx.kv("app-kensan Packages", ", ".join(kensan_pkgs) if kensan_pkgs else "(none installed yet)")
+
+    if heavy_present:
+        ctx.warn(
+            "Non-minimal toolchain/init packages present in VDB: " + ", ".join(heavy_present)
+        )
+    else:
+        ctx.ok("Target OS footprint hygiene: clean (0 systemd/Rust/LLVM/Ruby/Go/X11 watchlist hits).")
+
+    if recent_ops:
+        ctx.section(f"Recent Merge History (last {len(recent_ops)} via qlop)")
+        for entry in recent_ops:
+            print(f"  {entry}")
+
+    return 0
+
+
+def cmd_search(ctx: KensanContext, args: argparse.Namespace) -> int:
+    if which_tool("eix"):
+        cmd = ["eix", args.query]
+    elif which_tool("qsearch"):
+        cmd = ["qsearch", args.query]
+    else:
+        cmd = [require_tool("emerge", "sys-apps/portage"), "--search", args.query]
+
+    if ctx.json_mode:
+        res = run_capture(ctx, cmd, strip_codes=True)
+        ctx.emit_json({
+            "tool": "kensan",
+            "action": "search",
+            "query": args.query,
+            "backend": cmd[0],
+            "returncode": res.returncode,
+            "output": res.stdout.strip(),
+        })
+        return res.returncode
+
+    return run_interactive(ctx, cmd)
+
+
+def cmd_info(ctx: KensanContext, args: argparse.Namespace) -> int:
+    equery = require_tool("equery", "app-portage/gentoolkit")
+    if ctx.json_mode:
+        meta = run_capture(ctx, [equery, "-C", "-N", "meta", args.atom], strip_codes=True)
+        uses = run_capture(ctx, [equery, "-C", "-N", "uses", args.atom], strip_codes=True)
+        ctx.emit_json({
+            "tool": "kensan",
+            "action": "info",
+            "atom": args.atom,
+            "returncode": meta.returncode or uses.returncode,
+            "meta": meta.stdout.strip(),
+            "uses": uses.stdout.strip(),
+        })
+        return meta.returncode or uses.returncode
+
+    rc = run_interactive(ctx, [equery, "meta", args.atom])
+    if rc != 0:
+        return rc
+    return run_interactive(ctx, [equery, "uses", args.atom])
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="kensan",
+        description="Kensan Linux central CLI orchestrator for Portage, profiles, and system audits.",
+    )
+    add_common_arguments(parser, include_pretend=True, default_pretend=False, include_version=True)
+    sub = parser.add_subparsers(dest="subcommand")
+
+    p_sync = sub.add_parser("sync", help="Synchronize Portage tree and active overlays (emaint sync)")
+    add_common_arguments(p_sync, include_pretend=True, default_pretend=False, include_version=False)
+    p_sync.add_argument("-r", "--repo", help="Synchronize only the named repository")
+    p_sync.add_argument("--no-diff", action="store_true", help="Skip post-sync eix-diff summary")
+
+    p_build = sub.add_parser("build", help="Build or upgrade packages / @world with TTY passthrough")
+    add_common_arguments(p_build, include_pretend=True, default_pretend=False, include_version=False)
+    p_build.add_argument("-y", "--yes", action="store_true", help="Run without interactive --ask prompt")
+    p_build.add_argument("-u", "--update", action="store_true", help="Include -uDN flags for target atoms")
+    p_build.add_argument("-1", "--oneshot", action="store_true", help="Do not record target in @world")
+    p_build.add_argument("-j", "--jobs", type=int, help="Number of parallel package builds")
+    p_build.add_argument("-k", "--usepkg", action="store_true", help="Prefer binary packages where valid")
+    p_build.add_argument("--no-cycle-break", action="store_true", help="Disable Portage 3.0.84+ --cycle-break=y")
+    p_build.add_argument("--status", action="store_true", help="Inspect running emerge build phases")
+    p_build.add_argument("targets", nargs=argparse.REMAINDER, help="Package atoms, sets, or @world (default)")
+
+    p_prof = sub.add_parser("profile", help="Inspect or switch Portage profiles (eselect profile)")
+    add_common_arguments(p_prof, include_pretend=True, default_pretend=False, include_version=False)
+    p_prof.add_argument(
+        "profile_action",
+        nargs="?",
+        choices=("show", "list", "set"),
+        default="show",
+        help="Profile sub-action (default: show)",
+    )
+    p_prof.add_argument("target", nargs="?", help="Profile identifier/index for 'kensan profile set'")
+    p_prof.add_argument("-k", "--kensan-only", action="store_true", help="Filter 'list' to Kensan profiles")
+    p_prof.add_argument("--force", action="store_true", help="Pass --force to eselect profile set")
+
+    p_audit = sub.add_parser("audit", help="Summarize OS profile, overlays, VDB hygiene, and qlop history")
+    add_common_arguments(p_audit, include_pretend=False, include_version=False)
+    p_audit.add_argument("-n", "--limit", type=int, default=10, help="Number of recent qlop entries (default: 10)")
+
+    p_search = sub.add_parser("search", help="Search packages using eix, qsearch, or emerge")
+    add_common_arguments(p_search, include_pretend=False, include_version=False)
+    p_search.add_argument("query", help="Package name or search pattern")
+
+    p_info = sub.add_parser("info", help="Display package metadata and USE flags via equery")
+    add_common_arguments(p_info, include_pretend=False, include_version=False)
+    p_info.add_argument("atom", help="Package atom to inspect (e.g. sys-apps/portage)")
+
+    return parser
+
+
+def main(argv: list[str]) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    ctx = build_context("kensan", args, default_pretend=False)
+
+    cmd = args.subcommand or "audit"
+    dispatch = {
+        "sync": cmd_sync,
+        "build": cmd_build,
+        "profile": cmd_profile,
+        "audit": cmd_audit,
+        "search": cmd_search,
+        "info": cmd_info,
+    }
+    return dispatch[cmd](ctx, args)
+
+
+if __name__ == "__main__":
+    sys.exit(run_cli("kensan", main))
