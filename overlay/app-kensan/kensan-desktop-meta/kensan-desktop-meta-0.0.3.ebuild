@@ -77,7 +77,7 @@ RDEPEND="
 	kde-apps/okular:6[epub,markdown,pdf,postscript,tiff]
 	kde-apps/thumbnailers:6
 	kde-misc/kclock
-	kde-misc/kdeconnect:6[bluetooth,pulseaudio]
+	kde-misc/kdeconnect:6[pulseaudio]
 	media-sound/elisa[mpris]
 	media-video/haruna
 

@@ -42,7 +42,7 @@ kde-apps/kcalc handbook
 kde-apps/gwenview annotate mpris handbook -activities -share
 kde-apps/okular pdf postscript tiff epub markdown multimedia handbook -speech -share
 kde-apps/kolourpaint handbook -scanner
-kde-misc/kdeconnect bluetooth pulseaudio digitizer X -telephony
+kde-misc/kdeconnect pulseaudio digitizer X -telephony
 media-sound/elisa mpris
 media-fonts/noto -extra
 
