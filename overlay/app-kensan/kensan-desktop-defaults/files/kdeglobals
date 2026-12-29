@@ -1,0 +1,29 @@
+[General]
+AccentColor=0,184,196
+ColorScheme=KensanDark
+Name=Kensan Dark
+XftAntialias=true
+XftHintStyle=hintslight
+XftSubPixel=rgb
+fixed=JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+font=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+menuFont=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+smallestReadableFont=Noto Sans,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+
+[Icons]
+Theme=breeze-dark
+
+[KDE]
+LookAndFeelPackage=org.kensanlinux.binsui.desktop
+SingleClick=false
+widgetStyle=breeze
+
+[WM]
+activeBackground=11,20,23
+activeBlend=0,184,196
+activeFont=Noto Sans,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1
+activeForeground=230,244,245
+inactiveBackground=17,30,34
+inactiveBlend=23,42,48
+inactiveForeground=142,168,174

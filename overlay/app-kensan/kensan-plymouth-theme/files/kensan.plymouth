@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Kensan
+Description=Kensan Linux 0.0.3 Dark-Teal Graphical Boot Theme (OpenRC)
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/kensan
+ScriptFile=/usr/share/plymouth/themes/kensan/kensan.script

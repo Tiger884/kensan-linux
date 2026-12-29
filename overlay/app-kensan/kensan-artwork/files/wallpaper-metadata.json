@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "kensan@kensan-linux.org",
+                "Name": "Kensan Linux Project"
+            }
+        ],
+        "Id": "KensanBinsui",
+        "License": "GPL-2.0-only",
+        "Name": "Kensan Binsui",
+        "Name[ru]": "Kensan Binsui (Тёмная бирюза)"
+    }
+}

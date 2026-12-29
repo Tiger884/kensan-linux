@@ -9,7 +9,7 @@ import os
 import sys
 from typing import Any, Callable, TextIO
 
-VERSION = "0.0.2"
+VERSION = "0.0.3"
 
 _RESET = "\033[0m"
 _BOLD = "\033[1m"

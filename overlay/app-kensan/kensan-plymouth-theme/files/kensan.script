@@ -1,0 +1,153 @@
+# Kensan Linux 0.0.3 Plymouth Script Theme
+# Palette: #0B1417 background, #172A30 track, #00B8C4 / #1CD8E0 accent, #8EA8AE status text
+
+Window.SetBackgroundTopColor(0.043, 0.078, 0.090);
+Window.SetBackgroundBottomColor(0.043, 0.078, 0.090);
+
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+screen_x = Window.GetX();
+screen_y = Window.GetY();
+
+logo.image = Image("logo.png");
+logo.sprite = Sprite(logo.image);
+logo.x = screen_x + screen_w / 2 - logo.image.GetWidth() / 2;
+logo.y = screen_y + screen_h / 2 - logo.image.GetHeight() / 2 - 36;
+logo.sprite.SetPosition(logo.x, logo.y, 10);
+
+progress_box.image = Image("progress_box.png");
+progress_box.sprite = Sprite(progress_box.image);
+progress_box.x = screen_x + screen_w / 2 - progress_box.image.GetWidth() / 2;
+progress_box.y = logo.y + logo.image.GetHeight() + 34;
+progress_box.sprite.SetPosition(progress_box.x, progress_box.y, 10);
+
+progress_bar.original_image = Image("progress_bar.png");
+progress_bar.sprite = Sprite();
+progress_bar.sprite.SetPosition(progress_box.x, progress_box.y, 11);
+
+status_label.sprite = Sprite();
+status_label.y = progress_box.y + 22;
+
+global.fake_progress = 0.05;
+global.real_progress = 0.0;
+global.dialog_active = 0;
+
+fun set_bar_fraction(frac) {
+    if (frac < 0.02) frac = 0.02;
+    if (frac > 1.0) frac = 1.0;
+    target_w = Math.Int(progress_bar.original_image.GetWidth() * frac);
+    if (target_w < 6) target_w = 6;
+    cropped = progress_bar.original_image.Crop(0, 0, target_w, progress_bar.original_image.GetHeight());
+    progress_bar.sprite.SetImage(cropped);
+}
+
+set_bar_fraction(0.05);
+
+fun refresh_callback() {
+    if (global.real_progress <= 0.01 && global.fake_progress < 0.88) {
+        global.fake_progress += 0.004;
+        set_bar_fraction(global.fake_progress);
+    }
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+fun boot_progress_callback(duration, progress) {
+    if (progress > global.real_progress) {
+        global.real_progress = progress;
+    }
+    effective = global.real_progress;
+    if (global.fake_progress > effective) {
+        effective = global.fake_progress;
+    }
+    set_bar_fraction(effective);
+}
+Plymouth.SetBootProgressFunction(boot_progress_callback);
+
+fun render_status_line(text) {
+    if (global.dialog_active) return;
+    if (!text || text == "") return;
+    msg_img = Image.Text(text, 0.557, 0.659, 0.682, 1.0, "Noto Sans 10");
+    status_label.sprite.SetImage(msg_img);
+    status_label.sprite.SetPosition(
+        screen_x + screen_w / 2 - msg_img.GetWidth() / 2,
+        status_label.y,
+        12
+    );
+}
+
+fun update_status_callback(status) {
+    if (global.fake_progress < 0.92) {
+        global.fake_progress += 0.035;
+        if (global.fake_progress > global.real_progress) {
+            set_bar_fraction(global.fake_progress);
+        }
+    }
+    render_status_line(status);
+}
+Plymouth.SetUpdateStatusFunction(update_status_callback);
+
+fun message_callback(text) {
+    render_status_line(text);
+}
+Plymouth.SetMessageFunction(message_callback);
+
+# Encrypted root passphrase prompt support
+dialog.box_image = Image("entry_box.png");
+dialog.bullet_image = Image("bullet.png");
+dialog.box_sprite = Sprite();
+dialog.prompt_sprite = Sprite();
+dialog.bullets = [];
+
+fun hide_password_dialog() {
+    global.dialog_active = 0;
+    dialog.box_sprite.SetOpacity(0);
+    dialog.prompt_sprite.SetOpacity(0);
+    for (i = 0; dialog.bullets[i]; i++) {
+        dialog.bullets[i].SetOpacity(0);
+    }
+}
+
+fun display_normal_callback() {
+    hide_password_dialog();
+}
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+
+fun display_password_callback(prompt, bullets) {
+    global.dialog_active = 1;
+    status_label.sprite.SetOpacity(0);
+
+    p_img = Image.Text(prompt, 0.902, 0.957, 0.961, 1.0, "Noto Sans 11");
+    dialog.prompt_sprite.SetImage(p_img);
+    dialog.prompt_sprite.SetPosition(
+        screen_x + screen_w / 2 - p_img.GetWidth() / 2,
+        progress_box.y + 20,
+        20
+    );
+    dialog.prompt_sprite.SetOpacity(1);
+
+    dialog.box_sprite.SetImage(dialog.box_image);
+    bx = screen_x + screen_w / 2 - dialog.box_image.GetWidth() / 2;
+    by = progress_box.y + 46;
+    dialog.box_sprite.SetPosition(bx, by, 20);
+    dialog.box_sprite.SetOpacity(1);
+
+    max_b = bullets;
+    if (max_b > 18) max_b = 18;
+    for (i = 0; dialog.bullets[i] || i < max_b; i++) {
+        if (!dialog.bullets[i]) {
+            dialog.bullets[i] = Sprite(dialog.bullet_image);
+        }
+        if (i < max_b) {
+            dialog.bullets[i].SetPosition(bx + 16 + i * 16, by + 14, 21);
+            dialog.bullets[i].SetOpacity(1);
+        } else {
+            dialog.bullets[i].SetOpacity(0);
+        }
+    }
+}
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+
+fun quit_callback() {
+    set_bar_fraction(1.0);
+}
+Plymouth.SetQuitFunction(quit_callback);

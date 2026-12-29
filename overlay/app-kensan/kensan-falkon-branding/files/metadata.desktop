@@ -1,0 +1,13 @@
+[Desktop Entry]
+Name=Kensan
+Name[ru]=Kensan (Тёмная бирюза)
+Comment=Kensan Linux 0.0.3 Dark-Teal Native Theme for Falkon
+Comment[ru]=Фирменная тёмно-бирюзовая тема Kensan Linux 0.0.3 для браузера Falkon
+
+Icon=theme.png
+Type=Service
+X-Falkon-Type=Theme
+
+X-Falkon-Author=Kensan Linux Project
+X-Falkon-Email=kensan@kensan-linux.org
+X-Falkon-License=GPL-2.0-only

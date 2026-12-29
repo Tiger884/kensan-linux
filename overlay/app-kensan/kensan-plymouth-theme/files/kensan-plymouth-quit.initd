@@ -1,0 +1,21 @@
+#!/sbin/openrc-run
+# Copyright 2026 Kensan Linux Authors
+# Distributed under the terms of the GNU General Public License v2
+# Smoothly release DRM master from Plymouth while retaining splash frame until SDDM/KWin takes over.
+
+description="Release Plymouth DRM master with retained splash before SDDM Wayland starts"
+
+depend() {
+	before display-manager
+	after bootmisc elogind dbus
+}
+
+start() {
+	if command -v plymouth >/dev/null 2>&1 && plymouth --ping 2>/dev/null; then
+		ebegin "Handing off Plymouth splash frame to display manager"
+		plymouth deactivate 2>/dev/null || true
+		plymouth quit --retain-splash 2>/dev/null || true
+		eend 0
+	fi
+	return 0
+}

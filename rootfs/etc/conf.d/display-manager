@@ -1,0 +1,3 @@
+# Managed by Kensan: SDDM Wayland display manager configuration for OpenRC
+CHECKVT=7
+DISPLAYMANAGER="sddm"

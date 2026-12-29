@@ -1,0 +1,22 @@
+#!/bin/sh
+# Managed by Kensan (app-kensan/kensan-desktop-defaults)
+# KInfoCenter ExtraSoftwareData helper: MUST emit strictly 2 lines (label + value).
+
+prof="kensan:binsui/0.0.3"
+if [ -L /etc/portage/make.profile ]; then
+	target=$(readlink -f /etc/portage/make.profile 2>/dev/null || readlink /etc/portage/make.profile 2>/dev/null || true)
+	case "${target}" in
+		*/profiles/*)
+			repo_dir=${target%/profiles/*}
+			rel_prof=${target##*/profiles/}
+			if [ -r "${repo_dir}/profiles/repo_name" ]; then
+				IFS= read -r repo_id < "${repo_dir}/profiles/repo_name" || repo_id="kensan"
+				[ -n "${repo_id}" ] && [ -n "${rel_prof}" ] && prof="${repo_id}:${rel_prof}"
+			elif [ -n "${rel_prof}" ]; then
+				prof="${rel_prof}"
+			fi
+			;;
+	esac
+fi
+
+printf '%s\n%s\n' "Kensan Profile:" "${prof}"

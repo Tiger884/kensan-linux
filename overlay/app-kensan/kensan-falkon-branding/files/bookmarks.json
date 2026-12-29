@@ -1,0 +1,58 @@
+{
+    "roots": {
+        "bookmark_bar": {
+            "children": [
+                {
+                    "description": "Kensan Linux GitHub repository",
+                    "keyword": "kensan",
+                    "name": "Kensan Linux",
+                    "type": "url",
+                    "url": "https://github.com/Tiger884/kensan-linux"
+                },
+                {
+                    "description": "Official Gentoo Linux Wiki",
+                    "keyword": "gw",
+                    "name": "Gentoo Wiki",
+                    "type": "url",
+                    "url": "https://wiki.gentoo.org/"
+                },
+                {
+                    "description": "Gentoo Packages Database",
+                    "keyword": "gp",
+                    "name": "Gentoo Packages",
+                    "type": "url",
+                    "url": "https://packages.gentoo.org/"
+                },
+                {
+                    "description": "KDE Documentation",
+                    "keyword": "kde",
+                    "name": "KDE Docs",
+                    "type": "url",
+                    "url": "https://docs.kde.org/"
+                }
+            ],
+            "description": "",
+            "expanded": true,
+            "expanded_sidebar": false,
+            "name": "Bookmarks Toolbar",
+            "type": "folder"
+        },
+        "bookmark_menu": {
+            "children": [],
+            "description": "",
+            "expanded": true,
+            "expanded_sidebar": false,
+            "name": "Bookmarks Menu",
+            "type": "folder"
+        },
+        "other": {
+            "children": [],
+            "description": "",
+            "expanded": true,
+            "expanded_sidebar": false,
+            "name": "Unsorted Bookmarks",
+            "type": "folder"
+        }
+    },
+    "version": 1
+}

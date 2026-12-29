@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="project">
+		<email>kensan@kensan-linux.org</email>
+		<name>Kensan Linux Project</name>
+	</maintainer>
+	<use>
+		<flag name="falkon">Include <pkg>www-client/falkon</pkg> and <pkg>app-kensan/kensan-falkon-branding</pkg> (pulls <pkg>dev-qt/qtwebengine</pkg>)</flag>
+		<flag name="libreoffice">Include <pkg>app-office/libreoffice</pkg> (Qt6/KDE build without GTK/Java/MariaDB)</flag>
+		<flag name="plymouth">Include <pkg>sys-boot/plymouth</pkg>, <pkg>sys-boot/plymouth-openrc-plugin</pkg>, and <pkg>app-kensan/kensan-plymouth-theme</pkg></flag>
+	</use>
+	<upstream>
+		<remote-id type="github">Tiger884/kensan-linux</remote-id>
+	</upstream>
+</pkgmetadata>

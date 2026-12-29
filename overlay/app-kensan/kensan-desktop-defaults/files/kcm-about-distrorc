@@ -1,0 +1,5 @@
+[General]
+LogoPath=kensan-logo
+UseOSReleaseVersion=true
+Variant=Desktop Edition (binsui / OpenRC)
+ExtraSoftwareData=/usr/libexec/kensan/kinfocenter-profile

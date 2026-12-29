@@ -23,16 +23,27 @@ from kensan_lib import (
     which_tool,
 )
 
-# Packages watched during `kensan audit` to verify Target OS minimalism invariants.
-_HEAVY_FOOTPRINT_WATCHLIST = (
+# Packages forbidden across all Kensan Linux profiles (strict OpenRC, Qt6-first, zero Rust/Go/GTK/MariaDB).
+_FORBIDDEN_FOOTPRINT_WATCHLIST = (
     "sys-apps/systemd",
     "dev-lang/rust",
     "dev-lang/rust-bin",
     "virtual/rust",
-    "llvm-core/clang",
-    "llvm-core/llvm",
     "dev-lang/go",
     "dev-lang/ruby",
+    "gnome-base/librsvg",
+    "x11-libs/gtk+",
+    "gui-libs/gtk",
+    "dev-db/mariadb",
+    "kde-apps/akonadi",
+    "kde-plasma/discover",
+    "sys-apps/flatpak",
+)
+
+# Additional watchlist items flagged only on legacy CLI-only profiles (binsui/0.0.1, binsui/0.0.2).
+_CLI_ONLY_WATCHLIST = (
+    "llvm-core/clang",
+    "llvm-core/llvm",
     "x11-libs/libX11",
 )
 
@@ -349,8 +360,16 @@ def cmd_audit(ctx: KensanContext, args: argparse.Namespace) -> int:
     vdb_cpvs = _list_vdb_packages()
     vdb_cps = {_strip_pkg_version(cpv): cpv for cpv in vdb_cpvs}
     kensan_pkgs = [cpv for cpv in vdb_cpvs if cpv.startswith("app-kensan/")]
+
+    is_legacy_cli = prof["profile"].endswith(("binsui/0.0.1", "binsui/0.0.2"))
+    active_watchlist = _FORBIDDEN_FOOTPRINT_WATCHLIST + (
+        _CLI_ONLY_WATCHLIST if is_legacy_cli else ()
+    )
     heavy_present = [
-        vdb_cps[watch] for watch in _HEAVY_FOOTPRINT_WATCHLIST if watch in vdb_cps
+        vdb_cps[watch] for watch in active_watchlist if watch in vdb_cps
+    ]
+    llvm_installed = [
+        cpv for cpv in vdb_cpvs if _strip_pkg_version(cpv) == "llvm-core/llvm"
     ]
 
     recent_ops: list[str] = []
@@ -374,7 +393,9 @@ def cmd_audit(ctx: KensanContext, args: argparse.Namespace) -> int:
             "total_installed": len(vdb_cpvs),
             "kensan_packages": kensan_pkgs,
             "heavy_watchlist_present": heavy_present,
-            "minimalism_clean": len(heavy_present) == 0,
+            "llvm_installed_slots": llvm_installed,
+            "llvm_slot_hygiene_ok": len(llvm_installed) <= 1,
+            "minimalism_clean": len(heavy_present) == 0 and len(llvm_installed) <= 1,
         },
         "recent_merges": recent_ops,
     }
@@ -392,13 +413,21 @@ def cmd_audit(ctx: KensanContext, args: argparse.Namespace) -> int:
     )
     ctx.kv("Installed Packages (VDB)", len(vdb_cpvs))
     ctx.kv("app-kensan Packages", ", ".join(kensan_pkgs) if kensan_pkgs else "(none installed yet)")
+    if llvm_installed:
+        ctx.kv("LLVM Slots", ", ".join(llvm_installed))
 
     if heavy_present:
         ctx.warn(
-            "Non-minimal toolchain/init packages present in VDB: " + ", ".join(heavy_present)
+            "Forbidden toolchain/init/toolkit packages present in VDB: " + ", ".join(heavy_present)
+        )
+    elif len(llvm_installed) > 1:
+        ctx.warn(
+            "Multiple llvm-core/llvm slots installed simultaneously: " + ", ".join(llvm_installed)
         )
     else:
-        ctx.ok("Target OS footprint hygiene: clean (0 systemd/Rust/LLVM/Ruby/Go/X11 watchlist hits).")
+        ctx.ok(
+            "Target OS footprint hygiene: clean (0 systemd/Rust/Go/GTK/MariaDB/Akonadi/Discover watchlist hits)."
+        )
 
     if recent_ops:
         ctx.section(f"Recent Merge History (last {len(recent_ops)} via qlop)")

@@ -1,0 +1,5 @@
+/* Linux platform adjustments for Kensan Falkon theme */
+#locationbar,
+#websearchbar {
+    font-size: 10pt;
+}

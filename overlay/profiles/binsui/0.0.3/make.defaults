@@ -1,0 +1,25 @@
+# Kensan Linux 0.0.3 (Desktop Edition, OpenRC, Wayland-first)
+# Inherit gentoo:default/linux/amd64/23.0/desktop/plasma
+
+BRANDING_OS_NAME="Kensan Linux"
+BRANDING_OS_ID="kensan"
+BRANDING_OS_ID_LIKE="gentoo"
+BRANDING_OS_VERSION="0.0.3 (binsui)"
+BRANDING_OS_VERSION_ID="0.0.3"
+BRANDING_OS_PRETTY_NAME="Kensan Linux 0.0.3 (binsui)"
+BRANDING_OS_HOME_URL="https://github.com/Tiger884/kensan-linux"
+BRANDING_OS_SUPPORT_URL="https://github.com/Tiger884/kensan-linux/issues"
+BRANDING_OS_BUG_REPORT_URL="https://github.com/Tiger884/kensan-linux/issues"
+
+# Strict OpenRC & unbranded Gentoo base; Wayland-first + PipeWire + Plasma 6
+USE="-systemd -branding -gtk -gnome -java -telemetry elogind dbus udev polkit policykit wayland X opengl vulkan vaapi pipewire pulseaudio screencast alsa bluetooth cups networkmanager udisks qt6 kde"
+
+# Universal desktop GPU drivers without Rust-requiring NVK
+VIDEO_CARDS="amdgpu intel radeonsi nouveau virgl"
+INPUT_DEVICES="libinput"
+
+# Keep /usr/lib/os-release protected alongside default /etc from make.globals
+CONFIG_PROTECT="/usr/lib/os-release"
+
+# Localization defaults (extendable in /etc/portage/make.conf)
+L10N="en ru"

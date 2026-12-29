@@ -1,0 +1,6 @@
+# Managed by Kensan: console keyboard layout (Wayland us,ru layout managed via kxkbrc)
+keymap="us"
+windowkeys="YES"
+extended_keymaps=""
+dumpkeys_charset=""
+fix_euro="NO"

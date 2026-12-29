@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="b_bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#172A30"/>
+      <stop offset="100%" stop-color="#0B1417"/>
+    </linearGradient>
+    <linearGradient id="b_cyan" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1CD8E0"/>
+      <stop offset="100%" stop-color="#00B8C4"/>
+    </linearGradient>
+  </defs>
+  <circle cx="64" cy="64" r="56" fill="url(#b_bg)" stroke="#00B8C4" stroke-width="4"/>
+  <ellipse cx="64" cy="64" rx="26" ry="52" fill="none" stroke="#172A30" stroke-width="3.5"/>
+  <line x1="12" y1="64" x2="116" y2="64" stroke="#172A30" stroke-width="3.5"/>
+  <path d="M22 42 Q64 52 106 42" fill="none" stroke="#172A30" stroke-width="3"/>
+  <path d="M22 86 Q64 76 106 86" fill="none" stroke="#172A30" stroke-width="3"/>
+  <!-- Precision compass needle -->
+  <polygon points="92,36 70,70 64,64" fill="url(#b_cyan)"/>
+  <polygon points="36,92 58,58 64,64" fill="#E6F4F5"/>
+  <polygon points="92,36 58,58 64,64" fill="#00B8C4" opacity="0.85"/>
+  <polygon points="36,92 70,70 64,64" fill="#8EA8AE" opacity="0.85"/>
+  <circle cx="64" cy="64" r="5" fill="#0B1417" stroke="#1CD8E0" stroke-width="2.5"/>
+</svg>

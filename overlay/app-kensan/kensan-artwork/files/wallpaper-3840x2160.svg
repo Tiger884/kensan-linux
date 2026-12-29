@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3840 2160" width="3840" height="2160">
+  <defs>
+    <radialGradient id="glow1" cx="72%" cy="28%" r="60%">
+      <stop offset="0%" stop-color="#00B8C4" stop-opacity="0.22"/>
+      <stop offset="45%" stop-color="#172A30" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#0B1417" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="20%" cy="82%" r="55%">
+      <stop offset="0%" stop-color="#1CD8E0" stop-opacity="0.12"/>
+      <stop offset="60%" stop-color="#111E22" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#0B1417" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="base" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1417"/>
+      <stop offset="50%" stop-color="#111E22"/>
+      <stop offset="100%" stop-color="#080F12"/>
+    </linearGradient>
+    <linearGradient id="facet" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1CD8E0" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#00B8C4" stop-opacity="0.03"/>
+    </linearGradient>
+  </defs>
+  <rect width="3840" height="2160" fill="url(#base)"/>
+  <rect width="3840" height="2160" fill="url(#glow1)"/>
+  <rect width="3840" height="2160" fill="url(#glow2)"/>
+  <!-- Layered Binsui whetstone strata -->
+  <polygon points="0,1620 1420,980 2640,1460 3840,840 3840,2160 0,2160" fill="#111E22" opacity="0.65"/>
+  <polygon points="480,2160 2180,1120 3420,1640 3840,1360 3840,2160" fill="url(#facet)"/>
+  <polyline points="0,1620 1420,980 2640,1460 3840,840" fill="none" stroke="#00B8C4" stroke-opacity="0.28" stroke-width="3"/>
+  <polyline points="480,2160 2180,1120 3420,1640 3840,1360" fill="none" stroke="#1CD8E0" stroke-opacity="0.20" stroke-width="2"/>
+  <!-- Subtle geometric diamond watermark -->
+  <g transform="translate(2860, 620)" opacity="0.16">
+    <polygon points="0,-240 240,0 0,240 -240,0" fill="none" stroke="#1CD8E0" stroke-width="6"/>
+    <polygon points="0,-150 150,0 0,150 -150,0" fill="none" stroke="#00B8C4" stroke-width="3"/>
+  </g>
+</svg>

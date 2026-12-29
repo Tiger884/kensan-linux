@@ -219,7 +219,14 @@ def _check_portage_rules(ctx: KensanContext) -> dict[str, Any]:
     """Audit /etc/portage/package.* hygiene and run optional eix -T obsolete rule check."""
     portage_etc = Path("/etc/portage")
     managed_files: list[str] = []
-    for sub_name in ("package.use", "package.mask", "package.unmask", "package.accept_keywords"):
+    for sub_name in (
+        "package.use",
+        "package.mask",
+        "package.unmask",
+        "package.accept_keywords",
+        "package.env",
+        "package.license",
+    ):
         sub_dir = portage_etc / sub_name
         if sub_dir.is_dir():
             for p in sorted(sub_dir.iterdir()):
@@ -247,14 +254,128 @@ def _check_portage_rules(ctx: KensanContext) -> dict[str, Any]:
     }
 
 
+def _desktop_entry_is_hidden(path: Path) -> bool:
+    if not path.is_file():
+        return True
+    try:
+        for raw_ln in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            ln = raw_ln.strip().lower()
+            if ln.startswith("hidden=") and ln.split("=", 1)[1].strip() == "true":
+                return True
+    except OSError:
+        return True
+    return False
+
+
+def _read_envd_var(path: Path, key: str) -> str:
+    if not path.is_file():
+        return ""
+    try:
+        for raw_ln in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            ln = raw_ln.strip()
+            if ln.startswith(f"{key}="):
+                return ln.split("=", 1)[1].strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return ""
+
+
+def _check_desktop_hygiene(ctx: KensanContext) -> dict[str, Any]:
+    """Verify Kensan 0.0.3 OpenRC desktop invariants (NetworkManager, PipeWire Bug #964059, XDG, KInfoCenter)."""
+    is_desktop = (
+        Path("/usr/share/kensan-defaults/xdg").is_dir()
+        or Path("/etc/init.d/NetworkManager").exists()
+        or Path("/usr/bin/plasmashell").exists()
+    )
+    if not is_desktop:
+        return {"check": "desktop-hygiene", "status": "skipped", "note": "Desktop stack not installed"}
+
+    issues: list[str] = []
+
+    # 1. Conflicting OpenRC services (dhcpcd, netifrc net.*, xdm, acpid, consolekit)
+    conflicting_svcs: list[str] = []
+    for rl in ("boot", "default"):
+        rl_dir = Path("/etc/runlevels") / rl
+        if not rl_dir.is_dir():
+            continue
+        for entry in sorted(rl_dir.iterdir()):
+            name = entry.name
+            if name in ("dhcpcd", "xdm", "acpid", "consolekit") or (
+                name.startswith("net.") and name != "net.lo"
+            ):
+                conflicting_svcs.append(f"{name} ({rl})")
+    if conflicting_svcs:
+        issues.append("Conflicting OpenRC services enabled: " + ", ".join(conflicting_svcs))
+
+    # 2. PipeWire XDG autostart vs OpenRC user services mutual exclusion (Gentoo Bug #964059)
+    unmasked_xdg_pipewire: list[str] = []
+    for candidate in (
+        Path("/etc/xdg/autostart/pipewire.desktop"),
+        Path("/etc/xdg/autostart/gentoo-pipewire-launcher.desktop"),
+    ):
+        if candidate.is_file() and not _desktop_entry_is_hidden(candidate):
+            unmasked_xdg_pipewire.append(str(candidate))
+
+    openrc_user_pipewire = (
+        Path("/etc/skel/.config/rc/runlevels/default/pipewire").exists()
+        or Path(os.path.expanduser("~/.config/rc/runlevels/default/pipewire")).exists()
+    )
+    if unmasked_xdg_pipewire and openrc_user_pipewire:
+        issues.append(
+            "Dual PipeWire startup detected (Gentoo Bug #964059): unmasked XDG autostart "
+            + ", ".join(unmasked_xdg_pipewire)
+            + " coexists with OpenRC user services."
+        )
+
+    # 3. XDG cascade & /etc/xdg CONFIG_PROTECT cleanliness
+    envd_file = Path("/etc/env.d/90kensan-xdg")
+    xdg_cfg = os.environ.get("XDG_CONFIG_DIRS", "") or _read_envd_var(envd_file, "XDG_CONFIG_DIRS")
+    xdg_data = os.environ.get("XDG_DATA_DIRS", "") or _read_envd_var(envd_file, "XDG_DATA_DIRS")
+    if "/usr/share/kensan-defaults/xdg" not in xdg_cfg.split(":"):
+        issues.append("XDG_CONFIG_DIRS is missing /usr/share/kensan-defaults/xdg (run 'env-update').")
+    data_parts = xdg_data.split(":") if xdg_data else []
+    if "/usr/share/kensan-defaults/share" not in data_parts:
+        issues.append("XDG_DATA_DIRS is missing /usr/share/kensan-defaults/share (run 'env-update').")
+    elif "/usr/share" in data_parts and data_parts.index("/usr/share/kensan-defaults/share") > data_parts.index("/usr/share"):
+        issues.append("/usr/share/kensan-defaults/share must precede /usr/share in XDG_DATA_DIRS.")
+
+    # 4. KInfoCenter ExtraSoftwareData strict 2-line output contract
+    kinfo_helper = Path("/usr/libexec/kensan/kinfocenter-profile")
+    kinfo_lines = 0
+    if kinfo_helper.exists():
+        if not os.access(kinfo_helper, os.X_OK):
+            issues.append(f"{kinfo_helper} is not executable.")
+        else:
+            res = run_capture(ctx, [str(kinfo_helper)], strip_codes=True)
+            out_lines = [ln for ln in res.stdout.splitlines() if ln != ""]
+            kinfo_lines = len(out_lines)
+            if res.returncode != 0 or kinfo_lines != 2:
+                issues.append(
+                    f"{kinfo_helper} must exit 0 with strictly 2 lines for Plasma 6 KInfoCenter (got rc={res.returncode}, lines={kinfo_lines})."
+                )
+
+    return {
+        "check": "desktop-hygiene",
+        "status": "warn" if issues else "ok",
+        "conflicting_services": conflicting_svcs,
+        "openrc_user_pipewire": openrc_user_pipewire,
+        "unmasked_xdg_pipewire": unmasked_xdg_pipewire,
+        "kinfocenter_helper_lines": kinfo_lines,
+        "issues": issues,
+    }
+
+
 def cmd_check(ctx: KensanContext, args: argparse.Namespace) -> int:
     conf_rep = _scan_pending_cfg_updates(ctx)
     libs_rep = _check_preserved_libs(ctx)
     vdb_rep = _check_vdb_files(ctx, full=args.full, target_pkg=args.pkg)
     svc_rep = _check_services(ctx)
     rules_rep = _check_portage_rules(ctx)
+    desk_rep = _check_desktop_hygiene(ctx)
 
     checks = [conf_rep, libs_rep, vdb_rep, svc_rep, rules_rep]
+    if desk_rep["status"] != "skipped":
+        checks.append(desk_rep)
     if args.full or args.deep_libs:
         checks.insert(2, _check_revdep_advisory(ctx))
 
@@ -345,6 +466,16 @@ def cmd_check(ctx: KensanContext, args: argparse.Namespace) -> int:
         ctx.warn("Obsolete or redundant /etc/portage/package.* rules reported by 'eix -T':")
         for ln in rules_rep["eix_obsolete_findings"][:10]:
             ctx.kv("eix -T", ln)
+
+    # 6. Desktop OpenRC & Plasma 6 hygiene
+    if desk_rep["status"] == "ok":
+        ctx.ok(
+            "Desktop OpenRC hygiene: clean (NetworkManager/PipeWire/XDG cascade/KInfoCenter verified)."
+        )
+    elif desk_rep["status"] == "warn":
+        ctx.warn("Desktop OpenRC & Plasma 6 configuration issue(s) detected:")
+        for issue in desk_rep["issues"]:
+            ctx.kv("desktop", issue)
 
     if warnings_count == 0:
         ctx.ok("Overall system health: HEALTHY.")

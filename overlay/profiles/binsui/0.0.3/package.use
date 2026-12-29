@@ -1,0 +1,50 @@
+# === Preserved protective rules from v0.0.2 & OpenRC UKI foundation ===
+dev-vcs/git -rust
+sys-kernel/dracut -dracut-cpio -asciidoctor -systemd
+sys-kernel/installkernel dracut uki -efistub
+sys-apps/systemd-utils boot kernel-install
+sys-kernel/gentoo-kernel-bin -generic-uki
+app-admin/eclean-kernel zstd
+sys-apps/hwloc -X -cairo
+
+# === KDE Plasma 6.7.6 on OpenRC (no systemd firewall, no empty Discover, no Go via plasma-vault) ===
+kde-plasma/plasma-meta elogind display-manager sddm kwallet networkmanager bluetooth cups pulseaudio xwayland crash-handler backup smart wallpapers -crypt -systemd -firewall -discover -flatpak -gtk -grub -plymouth -oxygen-theme -rdp -sdk -virtualkeyboard -wacom -webengine
+gui-apps/sddm elogind -systemd
+gui-apps/sddm-gentoo-config kwin -systemd
+sys-auth/polkit elogind kde pam -systemd
+
+# === Graphics & Multimedia (hardware accel without Rust in Mesa or librsvg in FFmpeg) ===
+media-libs/mesa wayland X opengl vulkan vaapi proprietary-codecs llvm zstd -opencl
+media-video/pipewire sound-server pipewire-alsa pulseaudio bluetooth elogind -systemd
+media-video/wireplumber elogind -system-service -systemd
+media-video/ffmpeg -svg
+
+# === Network, Storage, Printing ===
+net-misc/networkmanager elogind policykit wifi bluetooth tools nss concheck ppp modemmanager -systemd -dhcpcd -dhclient
+net-dns/avahi mdnsresponder-compat -qt6 -gtk
+sys-fs/udisks daemon elogind acl introspection -systemd
+net-print/cups acl dbus pam usb zeroconf -systemd
+
+# === Plymouth on OpenRC without GTK ===
+sys-boot/plymouth drm udev pango freetype -gtk -systemd
+
+# === Browser: Falkon + QtWebEngine (-bindist enables H.264/AAC codecs) ===
+www-client/falkon kde dbus X -python
+dev-qt/qtwebengine -bindist jumbo-build pdfium system-icu widgets opengl pulseaudio screencast vaapi vulkan -designer -geolocation -kerberos -webdriver
+
+# === Office, Graphics, Utilities & PIM Safeguard ===
+app-office/libreoffice qt6 kde cups dbus pdfimport -gtk -gtk3 -gtk4 -java -mariadb -postgres -base -eds -ldap -googledrive -odk -gstreamer -bluetooth
+kde-apps/dolphin handbook semantic-desktop -telemetry
+kde-apps/konsole handbook X -ssh
+kde-apps/ark zip handbook
+app-arch/7zip symlink -rar
+kde-apps/kcalc handbook
+kde-apps/gwenview annotate mpris handbook -activities -share
+kde-apps/okular pdf postscript tiff epub markdown multimedia handbook -speech -share
+kde-apps/kolourpaint handbook -scanner
+kde-misc/kdeconnect bluetooth pulseaudio digitizer X -telephony
+media-sound/elisa mpris
+media-fonts/noto -extra
+
+# Safeguard if user ever installs Merkuro/KOrganizer later: keep SQLite, no MariaDB
+kde-apps/akonadi-config sqlite -mysql -postgres

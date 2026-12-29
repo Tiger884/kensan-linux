@@ -1,0 +1,2 @@
+XDG_CONFIG_DIRS="/etc/xdg:/usr/share/kensan-defaults/xdg"
+XDG_DATA_DIRS="/usr/share/kensan-defaults/share:/usr/local/share:/usr/share"

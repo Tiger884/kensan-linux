@@ -1,2 +1,3 @@
-# Kensan Linux Target OS utility suite (v0.0.2 MVP)
+# Kensan Linux Target OS canonical desktop + CLI suite (v0.0.3)
+# Pulls @kensan-core and @kensan-desktop via app-kensan/kensan-meta
 app-kensan/kensan-meta

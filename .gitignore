@@ -1,3 +1,6 @@
 *.img
 stage3*.tar.*
 .directory
+ovmf_vars.fd
+__pycache__/
+*.pyc

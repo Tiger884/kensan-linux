@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kensan Web Browser — Start</title>
+  <style>
+    :root {
+      --bg: #0B1417;
+      --surface: #111E22;
+      --secondary: #172A30;
+      --accent: #00B8C4;
+      --highlight: #1CD8E0;
+      --text: #E6F4F5;
+      --muted: #8EA8AE;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 20%, rgba(0, 184, 196, 0.14), transparent 55%), var(--bg);
+      color: var(--text);
+      font-family: "Noto Sans", system-ui, sans-serif;
+      padding: 2rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+    .brand img {
+      width: 56px;
+      height: 56px;
+    }
+    .brand h1 {
+      font-size: 1.85rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    .brand span {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-family: "JetBrains Mono", monospace;
+      margin-top: 0.15rem;
+    }
+    form.search {
+      width: 100%;
+      max-width: 620px;
+      display: flex;
+      gap: 0.6rem;
+      margin-bottom: 2.5rem;
+    }
+    form.search input {
+      flex: 1;
+      background: var(--surface);
+      color: var(--text);
+      border: 1.5px solid var(--secondary);
+      border-radius: 12px;
+      padding: 0.85rem 1.15rem;
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    form.search input:focus {
+      border-color: var(--accent);
+    }
+    form.search button {
+      background: var(--accent);
+      color: var(--bg);
+      border: none;
+      border-radius: 12px;
+      padding: 0 1.4rem;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    form.search button:hover {
+      background: var(--highlight);
+    }
+    .grid {
+      width: 100%;
+      max-width: 620px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 0.9rem;
+    }
+    .tile {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      background: var(--surface);
+      border: 1px solid var(--secondary);
+      border-radius: 12px;
+      padding: 1rem 1.1rem;
+      text-decoration: none;
+      color: var(--text);
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .tile:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+    }
+    .tile strong {
+      font-size: 0.95rem;
+      color: var(--highlight);
+    }
+    .tile small {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    footer {
+      margin-top: 3rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-family: "JetBrains Mono", monospace;
+    }
+  </style>
+</head>
+<body>
+  <div class="brand">
+    <img src="file:///usr/share/kensan/artwork/kensan-logo.svg" alt="Kensan">
+    <div>
+      <h1>Kensan Linux</h1>
+      <span>0.0.3 (binsui) // OpenRC &amp; KDE Plasma 6 Wayland</span>
+    </div>
+  </div>
+
+  <form class="search" action="https://duckduckgo.com/" method="get">
+    <input type="text" name="q" placeholder="Поиск в DuckDuckGo или введите адрес…" autofocus autocomplete="off">
+    <button type="submit">Найти</button>
+  </form>
+
+  <div class="grid">
+    <a class="tile" href="https://github.com/Tiger884/kensan-linux">
+      <strong>Kensan Linux</strong>
+      <small>Репозиторий и документация</small>
+    </a>
+    <a class="tile" href="https://wiki.gentoo.org/">
+      <strong>Gentoo Wiki</strong>
+      <small>Справочник базовой системы</small>
+    </a>
+    <a class="tile" href="https://packages.gentoo.org/">
+      <strong>Gentoo Packages</strong>
+      <small>Дерево пакетов ::gentoo</small>
+    </a>
+    <a class="tile" href="https://docs.kde.org/">
+      <strong>KDE Plasma 6</strong>
+      <small>Руководства приложений KDE</small>
+    </a>
+  </div>
+
+  <footer>Zero telemetry &bull; Source-built QtWebEngine</footer>
+</body>
+</html>

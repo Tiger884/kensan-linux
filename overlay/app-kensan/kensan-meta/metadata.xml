@@ -6,6 +6,7 @@
 		<name>Kensan Linux Project</name>
 	</maintainer>
 	<use>
+		<flag name="desktop">Pull the canonical KDE Plasma 6 Wayland OpenRC desktop stack (<pkg>app-kensan/kensan-desktop-meta</pkg>)</flag>
 		<flag name="eix">Enable <pkg>app-portage/eix</pkg> indexing across Kensan CLI tools</flag>
 		<flag name="nagura">Include <pkg>app-kensan/nagura</pkg> cache, depclean, and chroot cleaner</flag>
 		<flag name="tagane">Include <pkg>app-kensan/tagane</pkg> overlay, slicing, and user-patch manager</flag>

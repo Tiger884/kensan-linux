@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Gentoo PipeWire Launcher (Disabled in favor of OpenRC user services)
+Exec=/usr/bin/gentoo-pipewire-launcher restart
+Hidden=true

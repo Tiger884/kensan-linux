@@ -1,9 +1,9 @@
-NAME="Kensan"
+NAME="Kensan Linux"
 ID=kensan
 ID_LIKE="gentoo"
-VERSION="0.0.2 (binsui)"
-VERSION_ID="0.0.2"
-PRETTY_NAME="Kensan Linux 0.0.2"
+VERSION="0.0.3 (binsui)"
+VERSION_ID="0.0.3"
+PRETTY_NAME="Kensan Linux 0.0.3 (binsui)"
 ANSI_COLOR="1;36"
 HOME_URL="https://github.com/Tiger884/kensan-linux"
 SUPPORT_URL="https://github.com/Tiger884/kensan-linux/issues"

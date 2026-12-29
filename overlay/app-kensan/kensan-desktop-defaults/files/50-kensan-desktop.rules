@@ -1,0 +1,28 @@
+/* Managed by Kensan (app-kensan/kensan-desktop-defaults)
+ * Allow active local desktop sessions in 'wheel' or 'plugdev' to manage
+ * NetworkManager connections and UDisks2 removable drives without root prompts.
+ */
+polkit.addRule(function(action, subject) {
+    if (!subject.local || !subject.active) {
+        return polkit.Result.NOT_HANDLED;
+    }
+
+    var isDesktopUser = subject.isInGroup("wheel") || subject.isInGroup("plugdev");
+    if (!isDesktopUser) {
+        return polkit.Result.NOT_HANDLED;
+    }
+
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") === 0) {
+        return polkit.Result.YES;
+    }
+
+    if (action.id === "org.freedesktop.udisks2.filesystem-mount" ||
+        action.id === "org.freedesktop.udisks2.filesystem-mount-system" ||
+        action.id === "org.freedesktop.udisks2.filesystem-unmount-others" ||
+        action.id === "org.freedesktop.udisks2.eject-media" ||
+        action.id === "org.freedesktop.udisks2.power-off-drive") {
+        return polkit.Result.YES;
+    }
+
+    return polkit.Result.NOT_HANDLED;
+});

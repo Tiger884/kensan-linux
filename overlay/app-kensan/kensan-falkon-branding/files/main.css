@@ -1,0 +1,132 @@
+/* Kensan Linux 0.0.3 Dark-Teal Theme for Falkon */
+/* Palette: #0B1417 deep bg, #111E22 surface, #172A30 secondary, #00B8C4 accent, #1CD8E0 highlight, #E6F4F5 text */
+
+QMainWindow,
+#mainmenu-sub,
+#navigationbar,
+#PersonalMenu {
+    background-color: #111E22;
+    color: #E6F4F5;
+}
+
+/* TabBar & ComboTabBar */
+#tabbar {
+    background-color: #0B1417;
+    qproperty-layoutMargins: 0;
+}
+
+#tabbarwidget,
+#combotabbar_tabs_close_button_ {
+    background-color: #0B1417;
+}
+
+#tabbar::tab {
+    background-color: #0B1417;
+    color: #8EA8AE;
+    border: none;
+    border-right: 1px solid #172A30;
+    border-bottom: 2px solid transparent;
+    padding: 6px 12px;
+    min-height: 26px;
+}
+
+#tabbar::tab:hover {
+    background-color: #111E22;
+    color: #E6F4F5;
+}
+
+#tabbar::tab:selected {
+    background-color: #111E22;
+    color: #E6F4F5;
+    border-bottom: 2px solid #00B8C4;
+}
+
+/* Navigation toolbar & LocationBar */
+#navigationbar {
+    background-color: #111E22;
+    border-bottom: 1px solid #172A30;
+    padding: 3px 6px;
+}
+
+#locationbar {
+    background: #0B1417;
+    color: #E6F4F5;
+    border: 1px solid #172A30;
+    border-radius: 7px;
+    padding: 3px 8px;
+    min-height: 24px;
+    selection-background-color: #00B8C4;
+    selection-color: #0B1417;
+}
+
+#locationbar:focus {
+    border: 1px solid #00B8C4;
+}
+
+#websearchbar {
+    background: #0B1417;
+    color: #E6F4F5;
+    border: 1px solid #172A30;
+    border-radius: 7px;
+    padding: 3px 8px;
+    min-height: 24px;
+    selection-background-color: #00B8C4;
+    selection-color: #0B1417;
+}
+
+#websearchbar:focus {
+    border: 1px solid #00B8C4;
+}
+
+/* Toolbar buttons */
+ToolButton,
+QToolButton {
+    background: transparent;
+    color: #E6F4F5;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 4px;
+}
+
+ToolButton:hover,
+QToolButton:hover {
+    background-color: #172A30;
+    border: 1px solid #1E3840;
+}
+
+ToolButton:pressed,
+QToolButton:pressed,
+ToolButton:checked,
+QToolButton:checked {
+    background-color: #0B1417;
+    border: 1px solid #00B8C4;
+}
+
+/* Bookmarks toolbar & Sidebar */
+#bookmarksbar {
+    background-color: #111E22;
+    border-bottom: 1px solid #172A30;
+    padding: 2px 6px;
+}
+
+#sidebar {
+    background-color: #111E22;
+    color: #E6F4F5;
+    border-right: 1px solid #172A30;
+}
+
+/* Status & Search toolbar */
+QStatusBar,
+SearchToolBar {
+    background-color: #111E22;
+    color: #8EA8AE;
+    border-top: 1px solid #172A30;
+}
+
+QLabel[js-frame="true"] {
+    background-color: #111E22;
+    color: #E6F4F5;
+    border: 1px solid #00B8C4;
+    border-radius: 4px;
+    padding: 2px 6px;
+}

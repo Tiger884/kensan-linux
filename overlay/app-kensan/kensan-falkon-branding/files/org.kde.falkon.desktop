@@ -1,0 +1,31 @@
+[Desktop Entry]
+Name=Kensan Web Browser
+Name[ru]=Браузер Kensan
+GenericName=Web Browser
+GenericName[ru]=Веб-браузер
+Comment=Fast and lightweight Qt6 web browser for Kensan Linux
+Comment[ru]=Быстрый и нативный Qt6 веб-браузер Kensan Linux
+Type=Application
+Categories=Network;WebBrowser;Qt;KDE;
+Exec=falkon %u
+Icon=kensan-browser
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.kde.falkon
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/ftp;application/x-mimearchive;
+Actions=NewTab;NewWindow;PrivateBrowsing;
+
+[Desktop Action NewTab]
+Name=Open new tab
+Name[ru]=Открыть новую вкладку
+Exec=falkon --new-tab
+
+[Desktop Action NewWindow]
+Name=Open new window
+Name[ru]=Открыть новое окно
+Exec=falkon --new-window
+
+[Desktop Action PrivateBrowsing]
+Name=Start private browsing
+Name[ru]=Приватный режим
+Exec=falkon --private-browsing

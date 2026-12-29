@@ -1,0 +1,26 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "kensan@kensan-linux.org",
+                "Name": "Kensan Linux Project"
+            }
+        ],
+        "Category": "",
+        "Description": "Kensan Linux 0.0.3 (binsui) Dark-Teal Global Theme for KDE Plasma 6",
+        "Description[ru]": "Фирменная тёмно-бирюзовая глобальная тема Kensan Linux 0.0.3 (binsui) для KDE Plasma 6",
+        "Id": "org.kensanlinux.binsui.desktop",
+        "License": "GPL-2.0-only",
+        "Name": "Kensan Dark (Binsui)",
+        "Name[ru]": "Kensan Тёмная (Binsui)",
+        "Version": "0.0.3",
+        "Website": "https://github.com/Tiger884/kensan-linux"
+    },
+    "Keywords": "Desktop;Workspace;Appearance;Look and Feel;Kensan;Dark;Teal;",
+    "X-KPackage-Dependencies": [
+        "kns://colorschemes.knsrc/api.kde-look.org/KensanDark"
+    ],
+    "X-Plasma-APIVersion": "2",
+    "X-Plasma-MainScript": "defaults"
+}

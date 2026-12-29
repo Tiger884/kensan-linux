@@ -1,4 +1,6 @@
-# Kensan Linux OpenRC Unified Kernel Image foundation (app-kensan/tansetsu lands in v0.0.3+)
+# Kensan Linux OpenRC Unified Kernel Image foundation (foundation for app-kensan/tansetsu in v0.0.4+)
 sys-apps/systemd-utils
 sys-kernel/dracut
 sys-kernel/installkernel
+sys-boot/plymouth
+sys-boot/plymouth-openrc-plugin

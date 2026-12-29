@@ -1,0 +1,5 @@
+/* RTL adjustments for Kensan Falkon theme */
+#tabbar::tab {
+    border-right: none;
+    border-left: 1px solid #172A30;
+}

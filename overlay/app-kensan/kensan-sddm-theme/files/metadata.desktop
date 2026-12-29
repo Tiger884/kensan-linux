@@ -1,0 +1,16 @@
+[SddmGreeterTheme]
+Name=Kensan
+Name[ru]=Kensan (Тёмная бирюза)
+Description=Kensan Linux 0.0.3 Qt6 Wayland SDDM Theme
+Author=Kensan Linux Project
+Copyright=(c) 2026 Kensan Linux Authors
+License=GPL-2.0-only
+Type=sddm-theme
+Version=0.0.3
+Website=https://github.com/Tiger884/kensan-linux
+MainScript=Main.qml
+ConfigFile=theme.conf
+TranslationsDirectory=translations
+Theme-Id=kensan
+Theme-API=2.0
+QtVersion=6
