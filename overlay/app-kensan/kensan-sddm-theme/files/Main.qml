@@ -8,8 +8,32 @@ Rectangle {
     color: config.colorBg || "#0B1417"
 
     property int sessionIndex: (sessionModel && sessionModel.lastIndex >= 0) ? sessionModel.lastIndex : 0
+    property int userIndex: (userModel && userModel.lastIndex >= 0) ? userModel.lastIndex : 0
     property string errorMessage: ""
     property date currentTime: new Date()
+
+    Repeater {
+        id: userHelper
+        model: userModel
+        Item {
+            property string uName: model.name || ""
+            property string uRealName: model.realName || model.name || ""
+        }
+    }
+
+    function resolvedDefaultUser() {
+        if (userModel && userModel.lastUser && userModel.lastUser.length > 0) {
+            return userModel.lastUser
+        }
+        if (userHelper.count > 0) {
+            var idx = (root.userIndex >= 0 && root.userIndex < userHelper.count) ? root.userIndex : 0
+            var item = userHelper.itemAt(idx)
+            if (item && item.uName.length > 0) {
+                return item.uName
+            }
+        }
+        return ""
+    }
 
     TextConstants { id: textConstants }
 
@@ -217,7 +241,7 @@ Rectangle {
                     id: usernameInput
                     anchors.fill: parent
                     anchors.leftMargin: 14
-                    anchors.rightMargin: 14
+                    anchors.rightMargin: userHelper.count > 1 ? 38 : 14
                     verticalAlignment: TextInput.AlignVCenter
                     color: "#E6F4F5"
                     selectionColor: "#00B8C4"
@@ -225,10 +249,44 @@ Rectangle {
                     font.family: "Noto Sans"
                     font.pixelSize: 14
                     clip: true
-                    text: (userModel && userModel.lastUser && userModel.lastUser.length > 0) ? userModel.lastUser : "kensan"
+                    text: root.resolvedDefaultUser()
                     KeyNavigation.tab: passwordInput
                     Keys.onReturnPressed: passwordInput.forceActiveFocus()
                     Keys.onEnterPressed: passwordInput.forceActiveFocus()
+                }
+
+                // Cycle available users button when multiple desktop users exist
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 28
+                    height: 28
+                    radius: 7
+                    color: userCycleMouse.containsMouse ? "#172A30" : "transparent"
+                    visible: userHelper.count > 1
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "\u21C5"
+                        color: "#8EA8AE"
+                        font.pixelSize: 14
+                    }
+
+                    MouseArea {
+                        id: userCycleMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.userIndex = (root.userIndex + 1) % userHelper.count
+                            var nextUser = userHelper.itemAt(root.userIndex)
+                            if (nextUser && nextUser.uName.length > 0) {
+                                usernameInput.text = nextUser.uName
+                                passwordInput.forceActiveFocus()
+                            }
+                        }
+                    }
                 }
 
                 Text {
@@ -402,6 +460,9 @@ Rectangle {
     }
 
     Component.onCompleted: {
+        if (usernameInput.text.length === 0) {
+            usernameInput.text = root.resolvedDefaultUser()
+        }
         if (usernameInput.text.length > 0) {
             passwordInput.forceActiveFocus()
         } else {
