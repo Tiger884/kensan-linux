@@ -11,8 +11,8 @@ BRANDING_OS_HOME_URL="https://github.com/Tiger884/kensan-linux"
 BRANDING_OS_SUPPORT_URL="https://github.com/Tiger884/kensan-linux/issues"
 BRANDING_OS_BUG_REPORT_URL="https://github.com/Tiger884/kensan-linux/issues"
 
-# Strict OpenRC & unbranded Gentoo base; Wayland-first + PipeWire + Plasma 6
-USE="-systemd -branding -gtk -gnome -java -telemetry elogind dbus udev polkit policykit wayland X opengl vulkan vaapi pipewire pulseaudio screencast alsa bluetooth cups networkmanager udisks qt6 kde"
+# Strict OpenRC & unbranded Gentoo base; Wayland-first + PipeWire + Plasma 6 + multicall CLI base
+USE="-systemd -branding -gtk -gnome -java -telemetry elogind dbus udev polkit policykit wayland X opengl vulkan vaapi pipewire pulseaudio screencast alsa bluetooth cups networkmanager udisks qt6 kde multicall"
 
 # Universal desktop GPU drivers without Rust-requiring NVK
 VIDEO_CARDS="amdgpu intel radeonsi nouveau virgl"

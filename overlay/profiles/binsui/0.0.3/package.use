@@ -1,5 +1,4 @@
 # === Preserved protective rules from v0.0.2 & OpenRC UKI foundation ===
-sys-apps/coreutils multicall
 dev-vcs/git -rust
 sys-kernel/dracut -dracut-cpio -asciidoctor -systemd
 sys-kernel/installkernel dracut uki -efistub
