@@ -7,6 +7,7 @@
 	</maintainer>
 	<use>
 		<flag name="benchmarks">Pull <pkg>app-benchmarks/stress-ng</pkg> and <pkg>sys-apps/dmidecode</pkg> for the uchigumo bench submodule</flag>
+		<flag name="polkit">Install direct <pkg>sys-auth/polkit</pkg> helper for non-root hardware and udev hwdb application</flag>
 	</use>
 	<upstream>
 		<remote-id type="github">Tiger884/kensan-linux</remote-id>

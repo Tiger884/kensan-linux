@@ -530,10 +530,46 @@ def build_parser() -> argparse.ArgumentParser:
     add_common_arguments(p_info, include_pretend=False, include_version=False)
     p_info.add_argument("atom", help="Package atom to inspect (e.g. sys-apps/portage)")
 
+    sub.add_parser(
+        "shortcuts",
+        add_help=False,
+        help="Manage KDE Plasma 6 Wayland global shortcuts (delegates to kensan-shortcuts)",
+    )
+
     return parser
 
 
+def _delegate_shortcuts(argv: list[str]) -> int:
+    """Thin delegate for `kensan shortcuts ...` -> `kensan_shortcuts.cli:main`."""
+    idx = argv.index("shortcuts")
+    pre_flags = [a for a in argv[:idx] if a in ("--json", "--no-color", "-p", "--pretend", "--dry-run")]
+    forwarded = [*pre_flags, *argv[idx + 1 :]]
+    for dup in pre_flags:
+        while forwarded.count(dup) > 1:
+            forwarded.remove(dup)
+
+    try:
+        from kensan_shortcuts.cli import main as shortcuts_main
+    except ImportError as exc:
+        binary = which_tool("kensan-shortcuts")
+        if binary is not None:
+            import subprocess
+
+            return subprocess.call([binary, *forwarded])
+        raise KensanError(
+            "Subcommand 'kensan shortcuts' requires 'app-kensan/kensan-shortcuts' to be installed."
+        ) from exc
+
+    return shortcuts_main(forwarded, prog="kensan shortcuts")
+
+
 def main(argv: list[str]) -> int:
+    for tok in argv:
+        if tok == "shortcuts":
+            return _delegate_shortcuts(argv)
+        if not tok.startswith("-"):
+            break
+
     parser = build_parser()
     args = parser.parse_args(argv)
     ctx = build_context("kensan", args, default_pretend=False)

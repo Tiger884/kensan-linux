@@ -1,0 +1,11 @@
+# Kensan Linux hardware hwdb template for Microsoft Surface Laptop Studio (1964)
+# SAM HID keyboard emits standard evdev codes for F1-F12, Backlight, Volume,
+# Play/Pause, Screen Brightness, and PrintScreen; SW_TABLET_MODE is emitted by
+# surface_aggregator_tabletsw. Verify scancodes via `libinput debug-events` before
+# enabling any custom remap.
+#
+# Apply on OpenRC (sys-apps/systemd-utils[udev]):
+#   sudo systemd-hwdb update && sudo udevadm trigger --subsystem-match=input
+#
+# evdev:name:*Surface*:dmi:*svnMicrosoftCorporation:pnSurfaceLaptopStudio*
+#  KEYBOARD_KEY_<scancode>=<evdev_keycode>

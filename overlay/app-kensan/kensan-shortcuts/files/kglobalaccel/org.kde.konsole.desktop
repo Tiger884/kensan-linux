@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=Konsole
+GenericName=Terminal
+Exec=konsole
+Icon=utilities-terminal
+Categories=Qt;KDE;System;TerminalEmulator;
+StartupNotify=true
+X-KDE-Shortcuts=Meta+Return,Ctrl+Alt+T
+Actions=NewWindow;NewTab;
+
+[Desktop Action NewWindow]
+Name=Open a New Window
+Exec=konsole --new-window
+Icon=window-new
+
+[Desktop Action NewTab]
+Name=Open a New Tab
+Exec=konsole --new-tab
+Icon=tab-new

@@ -457,6 +457,59 @@ def _check_tansetsu_preflight(ctx: KensanContext) -> dict[str, Any]:
     }
 
 
+_SHORTCUTS_INVARIANT_CODES = (
+    "SHORTCUTS_XDG_DATA_CASCADE",
+    "SHORTCUTS_CONFLICTS",
+    "SHORTCUTS_DESKTOP_EXEC_PERMS",
+    "SHORTCUTS_SERVICES_FORMAT",
+    "SHORTCUTS_BROKEN_DESKTOP_REF",
+    "SHORTCUTS_CYRILLIC_HYGIENE",
+)
+
+
+def _check_shortcuts(ctx: KensanContext) -> dict[str, Any]:
+    """Verify Kensan 0.0.5 KDE Plasma 6 Wayland shortcuts invariants via kensan-shortcuts."""
+    ks_bin = which_tool("kensan-shortcuts")
+    is_plasma = (
+        Path("/usr/bin/plasmashell").exists()
+        or Path("/usr/bin/kwin_wayland").exists()
+        or Path("/usr/share/kensan-defaults/xdg").is_dir()
+    )
+    if ks_bin is None or not is_plasma:
+        return {
+            "check": "shortcuts",
+            "status": "skipped",
+            "note": "kensan-shortcuts or Plasma 6 environment not installed",
+        }
+
+    res = run_capture(ctx, [ks_bin, "status", "--check-cyrillic", "--json"], strip_codes=True)
+    try:
+        payload = json.loads(res.stdout)
+    except json.JSONDecodeError as exc:
+        return {
+            "check": "shortcuts",
+            "status": "warn",
+            "issues": [f"kensan-shortcuts status returned invalid JSON: {exc}"],
+        }
+
+    invariants = payload.get("invariants", {}) if isinstance(payload, dict) else {}
+    issues: list[str] = []
+    for code in _SHORTCUTS_INVARIANT_CODES:
+        inv = invariants.get(code)
+        if not isinstance(inv, dict) or inv.get("status") != "pass":
+            msg = inv.get("message", "check failed") if isinstance(inv, dict) else "missing invariant"
+            issues.append(f"{code}: {msg}")
+
+    return {
+        "check": "shortcuts",
+        "status": "warn" if issues else "ok",
+        "backend": payload.get("backend"),
+        "preset": payload.get("preset"),
+        "invariants": invariants,
+        "issues": issues,
+    }
+
+
 def cmd_check(ctx: KensanContext, args: argparse.Namespace) -> int:
     conf_rep = _scan_pending_cfg_updates(ctx)
     libs_rep = _check_preserved_libs(ctx)
@@ -466,6 +519,7 @@ def cmd_check(ctx: KensanContext, args: argparse.Namespace) -> int:
     desk_rep = _check_desktop_hygiene(ctx)
     opt_rep = _check_lto_pgo_and_mem_hygiene(ctx)
     kern_rep = _check_tansetsu_preflight(ctx)
+    short_rep = _check_shortcuts(ctx)
 
     checks = [conf_rep, libs_rep, vdb_rep, svc_rep, rules_rep]
     if desk_rep["status"] != "skipped":
@@ -473,6 +527,8 @@ def cmd_check(ctx: KensanContext, args: argparse.Namespace) -> int:
     checks.append(opt_rep)
     if kern_rep["status"] != "skipped":
         checks.append(kern_rep)
+    if short_rep["status"] != "skipped":
+        checks.append(short_rep)
     if args.full or args.deep_libs:
         checks.insert(2, _check_revdep_advisory(ctx))
 
@@ -590,6 +646,17 @@ def cmd_check(ctx: KensanContext, args: argparse.Namespace) -> int:
         ctx.warn("Kernel & bootloader pre-flight (tansetsu) issue(s) detected:")
         for issue in kern_rep["issues"]:
             ctx.kv("kernel", issue)
+
+    # 9. KDE Plasma 6 Wayland global shortcuts (v0.0.5)
+    if short_rep["status"] == "ok":
+        ctx.ok(
+            f"KDE Plasma 6 Wayland shortcuts (kensan-shortcuts, preset={short_rep.get('preset', 'default')}): "
+            "all 6 invariants clean."
+        )
+    elif short_rep["status"] == "warn":
+        ctx.warn("KDE Plasma 6 Wayland shortcuts issue(s) detected:")
+        for issue in short_rep["issues"]:
+            ctx.kv("shortcuts", issue)
 
     if warnings_count == 0:
         ctx.ok("Overall system health: HEALTHY.")

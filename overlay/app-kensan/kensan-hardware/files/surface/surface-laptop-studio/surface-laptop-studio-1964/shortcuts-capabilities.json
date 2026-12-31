@@ -1,0 +1,19 @@
+{
+  "device_model": "surface-laptop-studio-1964",
+  "input_bus": "surface_aggregator_hid",
+  "tablet_mode_driver": "surface_aggregator_tabletsw",
+  "hardware_keys": {
+    "fn_lock_hardware": true,
+    "volume_controls": true,
+    "screen_brightness": true,
+    "keyboard_backlight_toggle": true,
+    "print_screen": true,
+    "dedicated_mic_mute": false,
+    "dedicated_calculator": false,
+    "copilot_key": false
+  },
+  "recommended_software_bindings": [
+    { "component": "kmix", "action": "mic_mute", "keys": ["Meta+M"] },
+    { "component": "org.kde.kcalc.desktop", "action": "_launch", "keys": ["Meta+C"] }
+  ]
+}

@@ -1,0 +1,57 @@
+schema_version = 1
+name = "minimal"
+description = "Vanilla Plasma 6.7 window bindings + 6 essential Kensan app launchers and Mic Mute"
+
+[policy]
+cyrillic_safe_enforced = true
+respect_existing_kxkb_toggle = true
+manage_task_switcher = false
+
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.konsole.desktop"
+action = "_launch"
+keys = ["Meta+Return", "Ctrl+Alt+T"]
+
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.falkon.desktop"
+action = "_launch"
+keys = ["Meta+B"]
+
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.dolphin.desktop"
+action = "_launch"
+keys = ["Meta+E"]
+
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.kate.desktop"
+action = "_launch"
+keys = ["Meta+N"]
+
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.plasma-systemmonitor.desktop"
+action = "_launch"
+keys = ["Meta+Esc"]
+
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.kcalc.desktop"
+action = "_launch"
+keys = ["Meta+C", "Calculator"]
+
+[[bindings]]
+group = "media"
+kind = "runtime"
+component = "kmix"
+action = "mic_mute"
+keys = ["Microphone Mute", "Meta+Volume Mute", "Meta+M"]

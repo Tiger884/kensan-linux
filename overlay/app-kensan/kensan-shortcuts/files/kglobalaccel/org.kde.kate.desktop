@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Kate
+GenericName=Advanced Text Editor
+Exec=kate -b %U
+Icon=kate
+Categories=Qt;KDE;Utility;TextEditor;
+StartupNotify=true
+X-KDE-Shortcuts=Meta+N

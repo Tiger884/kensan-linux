@@ -26,6 +26,9 @@ from kensan_lib import (
 
 CPU_FLAGS_DROPIN = Path("/etc/portage/package.use/00-uchigumo-cpu-flags")
 HARDWARE_DROPIN = Path("/etc/portage/package.use/05-uchigumo-hardware")
+SYSTEM_HARDWARE_SHARE = Path("/usr/share/kensan/hardware")
+UDEV_HWDB_DROPIN_DIR = Path("/etc/udev/hwdb.d")
+UCHIGUMO_POLKIT_HELPER = Path("/usr/libexec/kensan/uchigumo-helper")
 
 # 3-level DMI hardware registry: (family, series, model) with graceful fallback
 _DMI_FAMILY_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -370,9 +373,97 @@ def _match_hardware_layers(dmi: dict[str, str]) -> dict[str, str | None]:
     return {"family": family, "series": series, "model": model}
 
 
+def _inspect_sam_tablet_mode(
+    sam_devices_dir: Path = Path("/sys/bus/surface_aggregator/devices"),
+) -> dict[str, Any]:
+    """Verify presence and binding of surface_aggregator_tabletsw on Surface hardware."""
+    if not sam_devices_dir.is_dir():
+        return {"bus_present": False, "driver_bound": False, "devices": []}
+
+    bound_devices: list[str] = []
+    for entry in sorted(sam_devices_dir.iterdir()):
+        if entry.name in ("surface_aggregator_tabletsw", "surface_aggregator_tablet_mode_switch"):
+            bound_devices.append(entry.name)
+            continue
+        drv_link = entry / "driver"
+        if drv_link.is_symlink() or drv_link.exists():
+            try:
+                drv_name = drv_link.resolve().name
+            except OSError:
+                drv_name = os.path.basename(os.readlink(drv_link)) if drv_link.is_symlink() else ""
+            if drv_name in ("surface_aggregator_tabletsw", "surface_aggregator_tablet_mode_switch"):
+                bound_devices.append(entry.name)
+
+    return {
+        "bus_present": True,
+        "driver_bound": len(bound_devices) > 0,
+        "devices": bound_devices,
+    }
+
+
+def _discover_active_hwdb_files(
+    matched: dict[str, str | None],
+    hw_share: Path = SYSTEM_HARDWARE_SHARE,
+) -> list[Path]:
+    """Collect active `*.hwdb` rules (excluding `.hwdb.example`) across matched hardware layers."""
+    if not matched.get("family") or not hw_share.is_dir():
+        return []
+    layer_dirs: list[Path] = [hw_share / str(matched["family"])]
+    if matched.get("series"):
+        layer_dirs.append(hw_share / str(matched["family"]) / str(matched["series"]))
+    if matched.get("model") and matched.get("series"):
+        layer_dirs.append(
+            hw_share / str(matched["family"]) / str(matched["series"]) / str(matched["model"])
+        )
+
+    active_files: list[Path] = []
+    for d in layer_dirs:
+        if d.is_dir():
+            for p in sorted(d.glob("*.hwdb")):
+                if p.is_file() and not p.name.endswith(".hwdb.example"):
+                    active_files.append(p)
+    return active_files
+
+
+def _reload_udev_hwdb(ctx: KensanContext) -> bool:
+    if ctx.pretend:
+        ctx.info("Would refresh udev hwdb via 'systemd-hwdb update && udevadm trigger --subsystem-match=input'.")
+        return True
+    hwdb_bin = which_tool("systemd-hwdb")
+    udevadm_bin = which_tool("udevadm")
+    ok = True
+    if hwdb_bin:
+        res = run_capture(ctx, [hwdb_bin, "update"])
+        ok = ok and (res.returncode == 0)
+    if udevadm_bin:
+        res = run_capture(ctx, [udevadm_bin, "trigger", "--subsystem-match=input"])
+        ok = ok and (res.returncode == 0)
+    return ok
+
+
 def cmd_hardware(ctx: KensanContext, args: argparse.Namespace) -> int:
+    # Delegate privileged --apply / --reset via Polkit helper (/usr/libexec/kensan/uchigumo-helper) when non-root
+    if (
+        (getattr(args, "apply", False) or getattr(args, "reset", False))
+        and not ctx.pretend
+        and os.geteuid() != 0
+        and os.environ.get("KENSAN_POLKIT_ESCALATED") != "1"
+        and UCHIGUMO_POLKIT_HELPER.is_file()
+        and which_tool("pkexec")
+    ):
+        pkexec = require_tool("pkexec", "sys-auth/polkit")
+        helper_cmd = [pkexec, "env", "KENSAN_POLKIT_ESCALATED=1", str(UCHIGUMO_POLKIT_HELPER), *sys.argv[1:]]
+        return run_interactive(ctx, helper_cmd)
+
     if getattr(args, "reset", False):
         removed = remove_dropin(ctx, HARDWARE_DROPIN)
+        removed_hwdb: list[str] = []
+        if UDEV_HWDB_DROPIN_DIR.is_dir():
+            for hwdb_p in sorted(UDEV_HWDB_DROPIN_DIR.glob("*kensan*.hwdb")):
+                if remove_dropin(ctx, hwdb_p):
+                    removed_hwdb.append(str(hwdb_p))
+        if removed_hwdb:
+            _reload_udev_hwdb(ctx)
         if ctx.json_mode:
             ctx.emit_json({
                 "tool": "uchigumo",
@@ -381,13 +472,17 @@ def cmd_hardware(ctx: KensanContext, args: argparse.Namespace) -> int:
                 "pretend": ctx.pretend,
                 "dropin": str(HARDWARE_DROPIN),
                 "removed": removed,
+                "removed_hwdb": removed_hwdb,
             })
-        elif not removed and not ctx.pretend:
+        elif not removed and not removed_hwdb and not ctx.pretend:
             ctx.info(f"Drop-in '{HARDWARE_DROPIN}' was already absent.")
         return 0
 
     dmi = _read_dmi_fields()
     matched = _match_hardware_layers(dmi)
+    sam_status = _inspect_sam_tablet_mode() if matched["family"] == "surface" else None
+    active_hwdb_sources = _discover_active_hwdb_files(matched)
+
     use_flags: list[str] = []
     if matched["family"]:
         use_flags.append(f"kensan_device_family_{matched['family']}")
@@ -398,6 +493,9 @@ def cmd_hardware(ctx: KensanContext, args: argparse.Namespace) -> int:
 
     dropin_line = f"app-kensan/kensan-hardware {' '.join(use_flags)}" if use_flags else None
     applied = False
+    installed_hwdb: list[str] = []
+    hwdb_reloaded = False
+
     if getattr(args, "apply", False):
         if dropin_line:
             lines = [
@@ -407,6 +505,13 @@ def cmd_hardware(ctx: KensanContext, args: argparse.Namespace) -> int:
             ]
             write_dropin(ctx, HARDWARE_DROPIN, lines, force=getattr(args, "force", False))
             applied = True
+            for src_hwdb in active_hwdb_sources:
+                dest_hwdb = UDEV_HWDB_DROPIN_DIR / src_hwdb.name
+                src_lines = src_hwdb.read_text(encoding="utf-8", errors="replace").splitlines()
+                if write_dropin(ctx, dest_hwdb, src_lines, force=getattr(args, "force", False)):
+                    installed_hwdb.append(str(dest_hwdb))
+            if installed_hwdb:
+                hwdb_reloaded = _reload_udev_hwdb(ctx)
         elif not ctx.json_mode:
             ctx.info("Generic PC / no special laptop hardware profile needed; no drop-in written.")
 
@@ -416,9 +521,13 @@ def cmd_hardware(ctx: KensanContext, args: argparse.Namespace) -> int:
             "action": "hardware",
             "dmi": dmi,
             "matched": matched,
+            "sam_tablet_mode": sam_status,
             "use_flags": use_flags,
             "dropin": str(HARDWARE_DROPIN),
             "dropin_line": dropin_line,
+            "active_hwdb_sources": [str(p) for p in active_hwdb_sources],
+            "installed_hwdb": installed_hwdb,
+            "hwdb_reloaded": hwdb_reloaded,
             "applied": applied,
             "pretend": ctx.pretend,
         })
@@ -430,8 +539,20 @@ def cmd_hardware(ctx: KensanContext, args: argparse.Namespace) -> int:
     ctx.kv("Layer 1 (family)", matched["family"] or "generic")
     ctx.kv("Layer 2 (series)", matched["series"] or "none")
     ctx.kv("Layer 3 (model)", matched["model"] or "none")
+    if sam_status is not None:
+        if sam_status["driver_bound"]:
+            ctx.kv(
+                "SAM Tablet Switch",
+                f"surface_aggregator_tabletsw bound ({', '.join(sam_status['devices'])})",
+            )
+        elif sam_status["bus_present"]:
+            ctx.warn("SAM bus present, but surface_aggregator_tabletsw driver is not bound in sysfs.")
+        else:
+            ctx.warn("/sys/bus/surface_aggregator/devices not present in running kernel.")
     if dropin_line:
         ctx.kv("Portage drop-in", dropin_line)
+        if installed_hwdb:
+            ctx.kv("Installed udev hwdb", ", ".join(installed_hwdb))
         if applied:
             ctx.ok(f"Applied to {HARDWARE_DROPIN}.")
         else:

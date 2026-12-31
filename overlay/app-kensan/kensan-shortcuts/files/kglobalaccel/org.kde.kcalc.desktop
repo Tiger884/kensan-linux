@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=KCalc
+GenericName=Scientific Calculator
+Exec=kcalc
+Icon=accessories-calculator
+Categories=Qt;KDE;Utility;Calculator;
+StartupNotify=true
+X-KDE-Shortcuts=Meta+C,Calculator

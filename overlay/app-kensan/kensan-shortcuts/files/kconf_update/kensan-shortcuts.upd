@@ -1,0 +1,5 @@
+Version=6
+# One-shot additive migration for Kensan Linux 0.0.5.
+# Intentionally omits File=kglobalshortcutsrc to avoid kded6/kwin_wayland race.
+Id=kensan-0.0.5-shortcuts-additive-init
+Script=kensan-shortcuts-migrate.py,python3

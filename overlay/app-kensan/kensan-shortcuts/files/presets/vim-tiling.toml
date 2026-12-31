@@ -1,0 +1,171 @@
+schema_version = 1
+name = "vim-tiling"
+extends = "default"
+description = "Keyboard-centric Vim HJKL focus/tiling preset with explicit conflict resolution"
+
+# Directional focus on Meta+H/J/K/L
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Switch Window Left"
+keys = ["Meta+H"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Switch Window Down"
+keys = ["Meta+J"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Switch Window Up"
+keys = ["Meta+K"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Switch Window Right"
+keys = ["Meta+L"]
+
+# Move Lock Session off Meta+L to Meta+Alt+L
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "ksmserver"
+action = "Lock Session"
+keys = ["Meta+Alt+L", "Screensaver"]
+
+# Quick tile on Meta+Shift+H/J/K/L (keeping arrow keys as secondary)
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window Quick Tile Left"
+keys = ["Meta+Shift+H", "Meta+Left"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window Quick Tile Bottom"
+keys = ["Meta+Shift+J", "Meta+Down"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window Quick Tile Top"
+keys = ["Meta+Shift+K", "Meta+Up"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window Quick Tile Right"
+keys = ["Meta+Shift+L", "Meta+Right"]
+
+# Close window on Meta+Q, freeing Activities to Meta+Shift+A
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window Close"
+keys = ["Meta+Q", "Alt+F4"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "plasmashell"
+action = "manage activities"
+keys = ["Meta+Shift+A"]
+
+# Direct virtual desktop switching on Meta+1..4 (clearing Task Manager 1..4)
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "plasmashell"
+action = "activate task manager entry 1"
+keys = []
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "plasmashell"
+action = "activate task manager entry 2"
+keys = []
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "plasmashell"
+action = "activate task manager entry 3"
+keys = []
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "plasmashell"
+action = "activate task manager entry 4"
+keys = []
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Switch to Desktop 1"
+keys = ["Meta+1"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Switch to Desktop 2"
+keys = ["Meta+2"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Switch to Desktop 3"
+keys = ["Meta+3"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Switch to Desktop 4"
+keys = ["Meta+4"]
+
+# Cyrillic-safe move window to desktop 1..4 (no Meta+Shift+1..4 symbol shift)
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window to Desktop 1"
+keys = ["Meta+Alt+1", "Meta+Shift+F1"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window to Desktop 2"
+keys = ["Meta+Alt+2", "Meta+Shift+F2"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window to Desktop 3"
+keys = ["Meta+Alt+3", "Meta+Shift+F3"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window to Desktop 4"
+keys = ["Meta+Alt+4", "Meta+Shift+F4"]

@@ -1,0 +1,395 @@
+schema_version = 1
+name = "default"
+description = "Kensan Linux 0.0.5 Wayland-first default shortcut map (0 Plasma 6.7 conflicts, Cyrillic-safe)"
+
+[policy]
+cyrillic_safe_enforced = true
+respect_existing_kxkb_toggle = true
+manage_task_switcher = false
+
+# --- Group A: App Launchers (13 actions) ---
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.konsole.desktop"
+action = "_launch"
+friendly_component = "Konsole"
+friendly_action = "Konsole"
+keys = ["Meta+Return", "Ctrl+Alt+T"]
+
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.falkon.desktop"
+action = "_launch"
+friendly_component = "Falkon"
+friendly_action = "Falkon"
+keys = ["Meta+B"]
+
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.dolphin.desktop"
+action = "_launch"
+friendly_component = "Dolphin"
+friendly_action = "Dolphin"
+keys = ["Meta+E"]
+
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.kate.desktop"
+action = "_launch"
+friendly_component = "Kate"
+friendly_action = "Kate"
+keys = ["Meta+N"]
+
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.spectacle.desktop"
+action = "_launch"
+friendly_component = "Spectacle"
+friendly_action = "Launch Spectacle"
+keys = ["Print"]
+
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.spectacle.desktop"
+action = "RectangularRegionScreenShot"
+friendly_component = "Spectacle"
+friendly_action = "Capture Rectangular Region"
+keys = ["Meta+Shift+S"]
+
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.spectacle.desktop"
+action = "FullScreenScreenShot"
+friendly_component = "Spectacle"
+friendly_action = "Capture Entire Desktop"
+keys = ["Shift+Print"]
+
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.spectacle.desktop"
+action = "ActiveWindowScreenShot"
+friendly_component = "Spectacle"
+friendly_action = "Capture Active Window"
+keys = ["Meta+Print"]
+
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.plasma-systemmonitor.desktop"
+action = "_launch"
+friendly_component = "System Monitor"
+friendly_action = "System Monitor"
+keys = ["Meta+Esc"]
+
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.kcalc.desktop"
+action = "_launch"
+friendly_component = "KCalc"
+friendly_action = "KCalc"
+keys = ["Meta+C", "Calculator"]
+
+[[bindings]]
+group = "launchers"
+kind = "service"
+component = "org.kde.krunner.desktop"
+action = "_launch"
+friendly_component = "KRunner"
+friendly_action = "KRunner"
+keys = ["Alt+Space", "Alt+F2", "Search"]
+
+[[bindings]]
+group = "launchers"
+kind = "runtime"
+component = "plasmashell"
+action = "activate application launcher"
+friendly_component = "plasmashell"
+friendly_action = "Activate Application Launcher"
+keys = ["Meta", "Alt+F1"]
+
+[[bindings]]
+group = "launchers"
+kind = "runtime"
+component = "KDE Keyboard Layout Switcher"
+action = "Switch to Next Keyboard Layout"
+friendly_component = "Keyboard Layout Switcher"
+friendly_action = "Switch to Next Keyboard Layout"
+keys = ["Meta+Space"]
+skip_if_kxkb_grp_set = true
+
+# --- Group B: Window & Desktop Management (30 actions) ---
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window Quick Tile Left"
+keys = ["Meta+Left"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window Quick Tile Right"
+keys = ["Meta+Right"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window Quick Tile Top"
+keys = ["Meta+Up"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window Quick Tile Bottom"
+keys = ["Meta+Down"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Edit Tiles"
+keys = ["Meta+T"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Overview"
+keys = ["Meta+W"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Grid View"
+keys = ["Meta+G"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Show Desktop"
+keys = ["Meta+D"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window Maximize"
+keys = ["Meta+F", "Meta+PgUp"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window Minimize"
+keys = ["Meta+PgDown"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window Fullscreen"
+keys = ["Meta+Shift+F"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window Close"
+keys = ["Meta+Shift+Q", "Alt+F4"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Kill Window"
+keys = ["Ctrl+Alt+Esc"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Switch One Desktop to the Left"
+keys = ["Meta+Ctrl+Left"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Switch One Desktop to the Right"
+keys = ["Meta+Ctrl+Right"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Switch One Desktop Up"
+keys = ["Meta+Ctrl+Up"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Switch One Desktop Down"
+keys = ["Meta+Ctrl+Down"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window One Desktop to the Left"
+keys = ["Meta+Ctrl+Shift+Left"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window One Desktop to the Right"
+keys = ["Meta+Ctrl+Shift+Right"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window One Desktop Up"
+keys = ["Meta+Ctrl+Shift+Up"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window One Desktop Down"
+keys = ["Meta+Ctrl+Shift+Down"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Switch to Desktop 1"
+keys = ["Ctrl+F1", "Meta+F1"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Switch to Desktop 2"
+keys = ["Ctrl+F2", "Meta+F2"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Switch to Desktop 3"
+keys = ["Ctrl+F3", "Meta+F3"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Switch to Desktop 4"
+keys = ["Ctrl+F4", "Meta+F4"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window to Desktop 1"
+keys = ["Meta+Shift+F1"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window to Desktop 2"
+keys = ["Meta+Shift+F2"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window to Desktop 3"
+keys = ["Meta+Shift+F3"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "kwin"
+action = "Window to Desktop 4"
+keys = ["Meta+Shift+F4"]
+
+[[bindings]]
+group = "windows"
+kind = "runtime"
+component = "ksmserver"
+action = "Lock Session"
+keys = ["Meta+L", "Screensaver"]
+
+# --- Group C: Multimedia & Hardware (8 actions) ---
+[[bindings]]
+group = "media"
+kind = "runtime"
+component = "kmix"
+action = "increase_volume"
+keys = ["Volume Up"]
+
+[[bindings]]
+group = "media"
+kind = "runtime"
+component = "kmix"
+action = "decrease_volume"
+keys = ["Volume Down"]
+
+[[bindings]]
+group = "media"
+kind = "runtime"
+component = "kmix"
+action = "mute"
+keys = ["Volume Mute"]
+
+[[bindings]]
+group = "media"
+kind = "runtime"
+component = "kmix"
+action = "mic_mute"
+keys = ["Microphone Mute", "Meta+Volume Mute", "Meta+M"]
+
+[[bindings]]
+group = "media"
+kind = "runtime"
+component = "org_kde_powerdevil"
+action = "Increase Screen Brightness"
+keys = ["Monitor Brightness Up"]
+
+[[bindings]]
+group = "media"
+kind = "runtime"
+component = "org_kde_powerdevil"
+action = "Decrease Screen Brightness"
+keys = ["Monitor Brightness Down"]
+
+[[bindings]]
+group = "media"
+kind = "runtime"
+component = "org_kde_powerdevil"
+action = "Toggle Keyboard Backlight"
+keys = ["Keyboard Light On/Off"]
+
+[[bindings]]
+group = "media"
+kind = "runtime"
+component = "kscreen"
+action = "display"
+keys = ["Display", "Meta+P"]

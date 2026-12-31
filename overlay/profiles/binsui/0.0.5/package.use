@@ -1,0 +1,2 @@
+# Ensure udev hwdb support remains enabled on OpenRC hosts
+sys-apps/systemd-utils udev
