@@ -400,12 +400,12 @@ def cmd_hardware(ctx: KensanContext, args: argparse.Namespace) -> int:
     applied = False
     if getattr(args, "apply", False):
         if dropin_line:
-            content = (
-                "# Auto-detected by uchigumo hardware (DMI 3-level hierarchy: family -> series -> model)\n"
-                f"# Vendor: {dmi.get('sys_vendor', 'unknown')} | SKU: {dmi.get('product_sku', 'unknown')}\n"
-                f"{dropin_line}\n"
-            )
-            write_dropin(ctx, HARDWARE_DROPIN, content, force=getattr(args, "force", False))
+            lines = [
+                "# Auto-detected by uchigumo hardware (DMI 3-level hierarchy: family -> series -> model)",
+                f"# Vendor: {dmi.get('sys_vendor', 'unknown')} | SKU: {dmi.get('product_sku', 'unknown')}",
+                dropin_line,
+            ]
+            write_dropin(ctx, HARDWARE_DROPIN, lines, force=getattr(args, "force", False))
             applied = True
         elif not ctx.json_mode:
             ctx.info("Generic PC / no special laptop hardware profile needed; no drop-in written.")
