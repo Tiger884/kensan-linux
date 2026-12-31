@@ -24,7 +24,7 @@ from .proc import (
     which_tool,
 )
 
-VERSION = "0.0.3"
+VERSION = "0.0.4"
 
 __all__ = [
     "KensanContext",

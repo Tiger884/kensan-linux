@@ -1,3 +1,6 @@
+# Guard against non-interactive shells (prevents app-shells/bash[pgo] sandbox violation #967645)
+[[ $- != *i* ]] && return
+
 case ${TERM} in
     dumb|unknown) return ;;
 esac

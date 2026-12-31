@@ -368,6 +368,93 @@ def _check_desktop_hygiene(ctx: KensanContext) -> dict[str, Any]:
     }
 
 
+def _check_lto_pgo_and_mem_hygiene(ctx: KensanContext) -> dict[str, Any]:
+    """Audit Kensan 0.0.4 opt-in LTO/PGO guards, <=16 GiB tmpfs safety, toolchain compat, and bashrc hygiene."""
+    issues: list[str] = []
+    vdb = Path("/var/db/pkg")
+
+    # 1. lto-pgo-guards: warn if risky packages were built with lto/pgo
+    risky_checks = (
+        ("dev-lang", "rust", "lto", "#986418"),
+        ("net-libs", "nodejs", "lto", ">7 GiB link RAM"),
+        ("www-client", "firefox", "pgo", "#963510/#975851"),
+    )
+    for cat, pkg, flag, reason in risky_checks:
+        cat_dir = vdb / cat
+        if cat_dir.is_dir():
+            for d in sorted(cat_dir.iterdir()):
+                if d.is_dir() and d.name.startswith(pkg + "-") and not d.name.startswith(pkg + "-bin"):
+                    use_f = d / "USE"
+                    if use_f.is_file() and flag in use_f.read_text(encoding="utf-8", errors="ignore").split():
+                        issues.append(f"lto-pgo-guards: {cat}/{d.name} has USE={flag} enabled ({reason}).")
+
+    # 2. build-mem-safety: <=16 GiB RAM + tmpfs /var/tmp/portage without notmpfs.conf routing
+    mem_kib = 0
+    meminfo = Path("/proc/meminfo")
+    if meminfo.is_file():
+        for line in meminfo.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.startswith("MemTotal:"):
+                parts = line.split()
+                if len(parts) >= 2 and parts[1].isdigit():
+                    mem_kib = int(parts[1])
+                break
+    portage_on_tmpfs = False
+    mounts = Path("/proc/mounts")
+    if mounts.is_file():
+        for line in mounts.read_text(encoding="utf-8", errors="ignore").splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and parts[1] == "/var/tmp/portage" and parts[2] == "tmpfs":
+                portage_on_tmpfs = True
+                break
+    if 0 < mem_kib <= 17 * 1024 * 1024 and portage_on_tmpfs:
+        pkg_env_text = ""
+        pe_dir = Path("/etc/portage/package.env")
+        if pe_dir.is_dir():
+            for f in sorted(pe_dir.iterdir()):
+                if f.is_file():
+                    pkg_env_text += "\n" + f.read_text(encoding="utf-8", errors="ignore")
+        elif pe_dir.is_file():
+            pkg_env_text = pe_dir.read_text(encoding="utf-8", errors="ignore")
+        if "notmpfs.conf" not in pkg_env_text:
+            issues.append(
+                "build-mem-safety: <=16 GiB RAM with /var/tmp/portage on tmpfs, but no notmpfs.conf routing in /etc/portage/package.env."
+            )
+
+    # 3. bashrc-sandbox-hygiene (#967645)
+    bashrc_d = Path("/etc/bash/bashrc.d")
+    if bashrc_d.is_dir():
+        for f in sorted(bashrc_d.glob("*.bash")):
+            txt = f.read_text(encoding="utf-8", errors="ignore")
+            if any(cmd in txt for cmd in ("setfont", "tput ")) and "$-" not in txt:
+                issues.append(
+                    f"bashrc-sandbox-hygiene: {f} calls console utility without interactive guard (#967645)."
+                )
+
+    return {
+        "check": "lto-pgo-hygiene",
+        "status": "warn" if issues else "ok",
+        "issues": issues,
+    }
+
+
+def _check_tansetsu_preflight(ctx: KensanContext) -> dict[str, Any]:
+    """Soft-import tansetsu_lib.preflight.run_preflight() to report kernel/ESP/module health."""
+    try:
+        from tansetsu_lib.preflight import run_preflight
+    except Exception:
+        return {"check": "tansetsu-kernel", "status": "skipped", "note": "tansetsu_lib not installed"}
+
+    rep = run_preflight()
+    issues = [f.message for f in rep.findings if f.severity in ("warn", "fail")]
+    return {
+        "check": "tansetsu-kernel",
+        "status": "ok" if (rep.ok and not issues) else "warn",
+        "reboot_required": rep.reboot_required,
+        "external_modules_rebuild_needed": rep.external_modules_rebuild_needed,
+        "issues": issues,
+    }
+
+
 def cmd_check(ctx: KensanContext, args: argparse.Namespace) -> int:
     conf_rep = _scan_pending_cfg_updates(ctx)
     libs_rep = _check_preserved_libs(ctx)
@@ -375,10 +462,15 @@ def cmd_check(ctx: KensanContext, args: argparse.Namespace) -> int:
     svc_rep = _check_services(ctx)
     rules_rep = _check_portage_rules(ctx)
     desk_rep = _check_desktop_hygiene(ctx)
+    opt_rep = _check_lto_pgo_and_mem_hygiene(ctx)
+    kern_rep = _check_tansetsu_preflight(ctx)
 
     checks = [conf_rep, libs_rep, vdb_rep, svc_rep, rules_rep]
     if desk_rep["status"] != "skipped":
         checks.append(desk_rep)
+    checks.append(opt_rep)
+    if kern_rep["status"] != "skipped":
+        checks.append(kern_rep)
     if args.full or args.deep_libs:
         checks.insert(2, _check_revdep_advisory(ctx))
 
@@ -479,6 +571,23 @@ def cmd_check(ctx: KensanContext, args: argparse.Namespace) -> int:
         ctx.warn("Desktop OpenRC & Plasma 6 configuration issue(s) detected:")
         for issue in desk_rep["issues"]:
             ctx.kv("desktop", issue)
+
+    # 7. Opt-in LTO/PGO & build memory safety (v0.0.4)
+    if opt_rep["status"] == "ok":
+        ctx.ok("Opt-in LTO/PGO & build memory hygiene: clean.")
+    else:
+        ctx.warn("Opt-in LTO/PGO / build memory issue(s) detected:")
+        for issue in opt_rep["issues"]:
+            ctx.kv("lto-pgo", issue)
+
+    # 8. Kernel & bootloader pre-flight (tansetsu)
+    if kern_rep["status"] == "ok":
+        note = " (reboot pending for new kernel)" if kern_rep.get("reboot_required") else ""
+        ctx.ok(f"Kernel & bootloader pre-flight (tansetsu): clean{note}.")
+    elif kern_rep["status"] == "warn":
+        ctx.warn("Kernel & bootloader pre-flight (tansetsu) issue(s) detected:")
+        for issue in kern_rep["issues"]:
+            ctx.kv("kernel", issue)
 
     if warnings_count == 0:
         ctx.ok("Overall system health: HEALTHY.")

@@ -1,0 +1,16 @@
+#!/sbin/openrc-run
+# Copyright 2026 Kensan Linux Authors
+# Distributed under the terms of the GNU General Public License v2
+
+description="Mark currently booted Linux kernel as verified in tansetsu state.json"
+
+depend() {
+	need localmount
+	after bootmisc
+}
+
+start() {
+	ebegin "Marking booted kernel as verified (tansetsu)"
+	/usr/bin/tansetsu status --json >/dev/null 2>&1
+	eend $?
+}

@@ -1,0 +1,13 @@
+# Kensan Linux 0.0.4 (binsui) — delta on top of binsui/0.0.3
+
+# Branding metadata for branding.eclass (sys-apps/baselayout >=2.18-r1, openrc >=0.63-r2)
+BRANDING_OS_VERSION="0.0.4 (binsui)"
+BRANDING_OS_VERSION_ID="0.0.4"
+BRANDING_OS_PRETTY_NAME="Kensan Linux 0.0.4 (binsui)"
+
+# Safe opt-in LTO/PGO optimizations (incremental on top of binsui/0.0.3 USE):
+# applies ONLY to packages with explicit IUSE="lto"/"pgo", without forcing -flto into CFLAGS.
+USE="lto pgo"
+
+# Hierarchical hardware support USE_EXPAND (family + specific SKU/model)
+USE_EXPAND="${USE_EXPAND} KENSAN_DEVICE_FAMILY KENSAN_DEVICE_MODEL"

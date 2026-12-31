@@ -1,4 +1,5 @@
-# Kensan Linux OpenRC Unified Kernel Image foundation (foundation for app-kensan/tansetsu in v0.0.4+)
+# Kensan Linux OpenRC Unified Kernel Image & tansetsu kernel management set (v0.0.4)
+app-kensan/tansetsu
 sys-apps/systemd-utils
 sys-kernel/dracut
 sys-kernel/installkernel

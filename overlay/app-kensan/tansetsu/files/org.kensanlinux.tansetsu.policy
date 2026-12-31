@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Kensan Linux</vendor>
+  <vendor_url>https://github.com/Tiger884/kensan-linux</vendor_url>
+
+  <action id="org.kensanlinux.tansetsu.inspect">
+    <description>Inspect kernel and bootloader status</description>
+    <message>Authentication is not required to inspect Kensan kernel status.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/kensan/tansetsu-helper</annotate>
+  </action>
+
+  <action id="org.kensanlinux.tansetsu.manage">
+    <description>Update kernel, initramfs/UKI, and bootloader</description>
+    <message>Authentication is required to update the Linux kernel or bootloader.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/kensan/tansetsu-helper</annotate>
+  </action>
+
+  <action id="org.kensanlinux.tansetsu.prune">
+    <description>Remove old Linux kernels</description>
+    <message>Authentication is required to prune old Linux kernels.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/kensan/tansetsu-helper</annotate>
+  </action>
+</policyconfig>

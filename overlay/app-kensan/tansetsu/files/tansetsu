@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""Kensan Linux tansetsu CLI entrypoint."""
+
+import sys
+
+from tansetsu_lib.cli import main
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

@@ -1,0 +1,5 @@
+# Copyright 2026 Kensan Linux Authors
+# Distributed under the terms of the GNU General Public License v2
+
+# Hardware device family flags for Kensan Linux (KENSAN_DEVICE_FAMILY)
+surface - Microsoft Surface family hardware support (SAM, HID, base kernel config fragments)

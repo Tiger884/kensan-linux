@@ -1,0 +1,5 @@
+# Catalyst stage4 fast-bootstrap override:
+# Skip double-pass toolchain PGO/LTO inside temporary CI chroot;
+# target machines inherit lto/pgo from kensan:binsui/0.0.4.
+sys-devel/gcc -lto -pgo
+sys-devel/binutils -pgo

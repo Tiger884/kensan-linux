@@ -1,0 +1,14 @@
+# Kensan Linux — Surface Laptop Studio (SKU 1964) SAM Serial Hub stability
+# Keeps Intel Tiger Lake LPSS UART0 (8086:a0a8) and Surface HID awake so D3cold
+# never disconnects the built-in keyboard, touchpad, or pen.
+
+ACTION=="add|change", SUBSYSTEM=="pci", KERNEL=="0000:00:1e.0", DRIVER=="intel-lpss", \
+    ATTR{power/control}="on", ATTR{d3cold_allowed}="0"
+
+ACTION=="add|change", SUBSYSTEM=="platform", KERNEL=="dw-apb-uart.*", \
+    ATTR{power/control}="on"
+ACTION=="add|change", SUBSYSTEM=="platform", KERNEL=="idma64.*", \
+    ATTR{power/control}="on"
+
+ACTION=="add|change", SUBSYSTEM=="surface_aggregator", KERNEL=="01:15:01:*", \
+    ATTR{power/control}="on"

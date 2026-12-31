@@ -1,0 +1,23 @@
+# ==============================================================================
+# Kensan Linux 0.0.4 — Opt-in LTO/PGO Safety Guards
+# ==============================================================================
+# Block cargo build 3-4x regression (#986418), >8 GiB link RAM, and lld/mold BDEPEND
+dev-lang/rust -lto
+# Build-time dependency of dev-qt/qtwebengine (Falkon): >7 GiB link RAM, zero runtime benefit
+net-libs/nodejs -lto
+# Doubles build time, EACCES /proc/self/uid_map (#963510), >=gcc-16 failures (#975851)
+www-client/firefox -pgo
+mail-client/thunderbird -pgo
+# Avoids downloading stefan_sif.y4m and running AV1 encoding during src_compile
+media-libs/svt-av1 -pgo
+# Niche / experimental packages with known PGO/LTO issues
+dev-lang/swi-prolog -pgo
+sys-devel/wild -lto
+
+# ==============================================================================
+# Kensan Linux 0.0.4 — Kernel Management & Initramfs Hygiene (tansetsu)
+# ==============================================================================
+# Zstd-compressed kernel/initramfs support (prevents MissingDecompressorError)
+app-admin/eclean-kernel zstd
+# Workaround for dracut-109/lsinitrd breakage with app-alternatives/cpio[libarchive] (#966121)
+app-alternatives/cpio gnu -libarchive

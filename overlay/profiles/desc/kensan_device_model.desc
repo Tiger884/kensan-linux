@@ -1,0 +1,5 @@
+# Copyright 2026 Kensan Linux Authors
+# Distributed under the terms of the GNU General Public License v2
+
+# Specific hardware device model/SKU flags for Kensan Linux (KENSAN_DEVICE_MODEL)
+surface-laptop-studio-1964 - Microsoft Surface Laptop Studio (1st gen, SKU 1964, Intel i5-11300H / Iris Xe 9a49, no dGPU)

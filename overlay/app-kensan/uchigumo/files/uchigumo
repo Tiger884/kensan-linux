@@ -256,6 +256,64 @@ def cmd_bench(ctx: KensanContext, args: argparse.Namespace) -> int:
     return run_interactive(ctx, cmd, respect_pretend=True)
 
 
+def cmd_toolchain(ctx: KensanContext, args: argparse.Namespace) -> int:
+    """Audit opt-in lto/pgo flags on core @system packages and check /usr/lib64/*.a for unstripped LTO bytecode."""
+    vdb = Path("/var/db/pkg")
+    core_pkgs = (
+        ("sys-devel", "gcc", ("lto", "pgo")),
+        ("sys-devel", "binutils", ("pgo",)),
+        ("dev-lang", "python", ("pgo",)),
+        ("app-shells", "bash", ("pgo",)),
+        ("app-arch", "xz-utils", ("pgo",)),
+    )
+    results: list[dict[str, Any]] = []
+    for cat, pkg, expected in core_pkgs:
+        cat_dir = vdb / cat
+        matches = sorted(
+            d for d in (cat_dir.iterdir() if cat_dir.is_dir() else []) if d.is_dir() and d.name.startswith(pkg + "-")
+        )
+        if not matches:
+            results.append({"package": f"{cat}/{pkg}", "installed": None, "active_flags": [], "expected": list(expected)})
+            continue
+        latest = matches[-1]
+        use_f = latest / "USE"
+        active = set(use_f.read_text(encoding="utf-8", errors="ignore").split()) if use_f.is_file() else set()
+        results.append({
+            "package": f"{cat}/{pkg}",
+            "installed": f"{cat}/{latest.name}",
+            "active_flags": [f for f in expected if f in active],
+            "expected": list(expected),
+        })
+
+    lto_archives: list[str] = []
+    readelf = which_tool("readelf")
+    lib64 = Path("/usr/lib64")
+    if readelf and lib64.is_dir():
+        for arc in sorted(lib64.glob("*.a"))[:80]:
+            res = run_capture(ctx, [readelf, "-S", str(arc)])
+            if ".gnu.lto_" in res.stdout:
+                lto_archives.append(str(arc))
+
+    if ctx.json_mode:
+        ctx.emit_json({
+            "tool": "uchigumo",
+            "action": "toolchain",
+            "packages": results,
+            "unstripped_lto_archives": lto_archives,
+        })
+        return 0 if not lto_archives else 2
+
+    ctx.section("Kensan Opt-in LTO/PGO Toolchain Audit")
+    for item in results:
+        status = ", ".join(item["active_flags"]) or "none"
+        ctx.kv(item["installed"] or item["package"], f"active: {status} (target: {', '.join(item['expected'])})")
+    if lto_archives:
+        ctx.warn(f"Found {len(lto_archives)} static archive(s) with unstripped .gnu.lto_* sections.")
+    else:
+        ctx.ok("Static archives (/usr/lib64/*.a): no unstripped .gnu.lto_* sections detected.")
+    return 0 if not lto_archives else 2
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="uchigumo",
@@ -313,6 +371,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Worker count (default: 0 = all online CPUs for cpu preset)",
     )
 
+    p_tc = sub.add_parser(
+        "toolchain",
+        help="Verify active lto/pgo flags on core @system packages and audit static archives (v0.0.4+)",
+    )
+    add_common_arguments(p_tc, include_pretend=False, include_version=False)
+
     return parser
 
 
@@ -326,6 +390,8 @@ def main(argv: list[str]) -> int:
         return cmd_flags(ctx, args)
     if cmd == "bench":
         return cmd_bench(ctx, args)
+    if cmd == "toolchain":
+        return cmd_toolchain(ctx, args)
     raise KensanError(f"Unknown subcommand: {cmd}")
 
 

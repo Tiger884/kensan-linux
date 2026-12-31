@@ -1,0 +1,4 @@
+# Without '*' prefix: included in @profile (profile-set), not @system
+app-kensan/kensan-meta
+>=app-kensan/kensan-lib-0.0.4
+>=app-kensan/tansetsu-0.0.4

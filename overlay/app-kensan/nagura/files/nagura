@@ -473,6 +473,38 @@ def cmd_chroot(ctx: KensanContext, args: argparse.Namespace) -> int:
 
 
 def cmd_kernels(ctx: KensanContext, args: argparse.Namespace) -> int:
+    # Delegate to tansetsu_lib.prune when installed (enforces keep >= 2 & verified-kernel protection)
+    try:
+        from tansetsu_lib.prune import execute_prune
+
+        if not ctx.pretend:
+            require_root(ctx, "clean old kernels via tansetsu")
+        keep = args.keep if args.keep is not None else 2
+        rc, data, warns, errs = execute_prune(keep=keep, pretend=ctx.pretend)
+        if ctx.json_mode:
+            ctx.emit_json({
+                "tool": "nagura",
+                "action": "kernels",
+                "delegated_to": "tansetsu_lib.prune",
+                "pretend": ctx.pretend,
+                "returncode": rc,
+                "data": data,
+                "warnings": warns,
+                "errors": errs,
+            })
+            return rc
+        plan = data.get("plan", {})
+        ctx.info(f"Kernel cleanup via tansetsu (keep >= {plan.get('keep', keep)}):")
+        ctx.kv("keep", ", ".join(plan.get("to_keep", [])) or "none")
+        ctx.kv("remove", ", ".join(plan.get("to_remove", [])) or "none")
+        for w in warns:
+            ctx.warn(w)
+        for e in errs:
+            raise KensanError(e)
+        return rc
+    except ImportError:
+        pass
+
     eclean_kernel = which_tool("eclean-kernel")
     if eclean_kernel is None:
         raise KensanError(
