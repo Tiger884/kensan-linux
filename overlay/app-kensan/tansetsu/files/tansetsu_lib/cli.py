@@ -110,7 +110,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     kernels = scan_installed_kernels(state, esp_path=esp)
     ext_pkgs = find_external_module_packages()
     rebuild_needed = modules_need_rebuild(running, ext_pkgs)
-    reboot_required = any(k.kver != running and not k.verified for k in kernels)
+    reboot_required = any(k.kver != running and k.kver in state.pending_kernels for k in kernels)
 
     data = {
         "running_kernel": running,

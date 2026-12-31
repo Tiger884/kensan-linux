@@ -208,7 +208,7 @@ def run_preflight(
         esp_path=esp_path,
         vdb_root=vdb_root,
     )
-    reboot_required = any(k.kver != running and not k.verified for k in kernels)
+    reboot_required = any(k.kver != running and k.kver in state.pending_kernels for k in kernels)
     check_kver = target_kver or running
     ext_pkgs = find_external_module_packages(vdb_root=vdb_root)
     rebuild_needed = modules_need_rebuild(check_kver, ext_pkgs, vdb_root=vdb_root)

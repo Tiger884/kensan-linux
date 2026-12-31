@@ -269,8 +269,9 @@ def cmd_toolchain(ctx: KensanContext, args: argparse.Namespace) -> int:
     results: list[dict[str, Any]] = []
     for cat, pkg, expected in core_pkgs:
         cat_dir = vdb / cat
+        pat = re.compile(rf"^{re.escape(pkg)}-[0-9]")
         matches = sorted(
-            d for d in (cat_dir.iterdir() if cat_dir.is_dir() else []) if d.is_dir() and d.name.startswith(pkg + "-")
+            d for d in (cat_dir.iterdir() if cat_dir.is_dir() else []) if d.is_dir() and pat.match(d.name)
         )
         if not matches:
             results.append({"package": f"{cat}/{pkg}", "installed": None, "active_flags": [], "expected": list(expected)})

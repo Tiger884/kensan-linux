@@ -420,14 +420,16 @@ def _check_lto_pgo_and_mem_hygiene(ctx: KensanContext) -> dict[str, Any]:
                 "build-mem-safety: <=16 GiB RAM with /var/tmp/portage on tmpfs, but no notmpfs.conf routing in /etc/portage/package.env."
             )
 
-    # 3. bashrc-sandbox-hygiene (#967645)
+    # 3. bashrc-sandbox-hygiene (#967645: setfont in bashrc triggers sandbox violation under bash[pgo])
     bashrc_d = Path("/etc/bash/bashrc.d")
     if bashrc_d.is_dir():
         for f in sorted(bashrc_d.glob("*.bash")):
+            if f.name.startswith("10-gentoo-"):
+                continue
             txt = f.read_text(encoding="utf-8", errors="ignore")
-            if any(cmd in txt for cmd in ("setfont", "tput ")) and "$-" not in txt:
+            if "setfont" in txt and "$-" not in txt:
                 issues.append(
-                    f"bashrc-sandbox-hygiene: {f} calls console utility without interactive guard (#967645)."
+                    f"bashrc-sandbox-hygiene: {f} calls setfont without interactive guard (#967645)."
                 )
 
     return {
