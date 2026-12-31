@@ -5,7 +5,7 @@ EAPI=8
 
 inherit udev
 
-DESCRIPTION="Hierarchical device-family and SKU/model kernel config fragments and udev rules for Kensan Linux"
+DESCRIPTION="Hierarchical 3-level (family -> series -> SKU) kernel config fragments and udev rules for Kensan Linux"
 HOMEPAGE="https://github.com/Tiger884/kensan-linux"
 S="${WORKDIR}"
 
@@ -15,11 +15,13 @@ KEYWORDS="amd64"
 
 IUSE="
 	kensan_device_family_surface
+	kensan_device_series_surface-laptop-studio
 	kensan_device_model_surface-laptop-studio-1964
 "
 
 REQUIRED_USE="
-	kensan_device_model_surface-laptop-studio-1964? ( kensan_device_family_surface )
+	kensan_device_series_surface-laptop-studio? ( kensan_device_family_surface )
+	kensan_device_model_surface-laptop-studio-1964? ( kensan_device_series_surface-laptop-studio )
 "
 
 src_install() {
@@ -29,10 +31,15 @@ src_install() {
 		udev_dorules "${FILESDIR}/90-kensan-surface-backlight.rules"
 	fi
 
+	if use kensan_device_series_surface-laptop-studio; then
+		insinto /etc/kernel/config.d
+		doins "${FILESDIR}/45-surface-laptop-studio.config"
+		udev_dorules "${FILESDIR}/91-kensan-surface-laptop-studio-1964-kbd.rules"
+	fi
+
 	if use kensan_device_model_surface-laptop-studio-1964; then
 		insinto /etc/kernel/config.d
 		doins "${FILESDIR}/50-surface-laptop-studio-1964.config"
-		udev_dorules "${FILESDIR}/91-kensan-surface-laptop-studio-1964-kbd.rules"
 	fi
 }
 
@@ -40,11 +47,13 @@ pkg_postinst() {
 	udev_reload
 
 	if use kensan_device_family_surface; then
-		elog "Installed Surface family kernel config fragment: /etc/kernel/config.d/40-surface-base.config"
+		elog "Layer 1 (family) : /etc/kernel/config.d/40-surface-base.config"
+	fi
+	if use kensan_device_series_surface-laptop-studio; then
+		elog "Layer 2 (series) : /etc/kernel/config.d/45-surface-laptop-studio.config"
 	fi
 	if use kensan_device_model_surface-laptop-studio-1964; then
-		elog "Installed Surface Laptop Studio (SKU 1964) kernel config fragment: /etc/kernel/config.d/50-surface-laptop-studio-1964.config"
-		elog "Kernel updates via 'tansetsu update' or sys-kernel/gentoo-kernel will merge these fragments automatically."
+		elog "Layer 3 (model)  : /etc/kernel/config.d/50-surface-laptop-studio-1964.config"
 	fi
 }
 

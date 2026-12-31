@@ -9,5 +9,5 @@ BRANDING_OS_PRETTY_NAME="Kensan Linux 0.0.4 (binsui)"
 # applies ONLY to packages with explicit IUSE="lto"/"pgo", without forcing -flto into CFLAGS.
 USE="lto pgo"
 
-# Hierarchical hardware support USE_EXPAND (family + specific SKU/model)
-USE_EXPAND="${USE_EXPAND} KENSAN_DEVICE_FAMILY KENSAN_DEVICE_MODEL"
+# Hierarchical 3-level hardware support USE_EXPAND (family -> series -> SKU/model)
+USE_EXPAND="${USE_EXPAND} KENSAN_DEVICE_FAMILY KENSAN_DEVICE_SERIES KENSAN_DEVICE_MODEL"

@@ -25,6 +25,18 @@ from kensan_lib import (
 )
 
 CPU_FLAGS_DROPIN = Path("/etc/portage/package.use/00-uchigumo-cpu-flags")
+HARDWARE_DROPIN = Path("/etc/portage/package.use/05-uchigumo-hardware")
+
+# 3-level DMI hardware registry: (family, series, model) with graceful fallback
+_DMI_FAMILY_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("surface", ("surface",)),
+)
+_DMI_SERIES_RULES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("surface", "surface-laptop-studio", ("surface laptop studio",)),
+)
+_DMI_MODEL_RULES: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
+    ("surface", "surface-laptop-studio", "surface-laptop-studio-1964", ("surface_laptop_studio_1964",)),
+)
 
 
 def _detect_cpu_summary() -> dict[str, Any]:
@@ -315,6 +327,120 @@ def cmd_toolchain(ctx: KensanContext, args: argparse.Namespace) -> int:
     return 0 if not lto_archives else 2
 
 
+def _read_dmi_fields(dmi_root: Path = Path("/sys/class/dmi/id")) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    for key in ("sys_vendor", "product_family", "product_name", "product_sku", "board_name"):
+        p = dmi_root / key
+        if p.is_file():
+            try:
+                fields[key] = p.read_text(encoding="utf-8", errors="ignore").strip()
+            except OSError:
+                fields[key] = ""
+        else:
+            fields[key] = ""
+    return fields
+
+
+def _match_hardware_layers(dmi: dict[str, str]) -> dict[str, str | None]:
+    fam_text = f"{dmi.get('product_family', '')} {dmi.get('product_name', '')}".lower()
+    name_text = dmi.get("product_name", "").lower()
+    sku_text = dmi.get("product_sku", "").lower()
+
+    family: str | None = None
+    series: str | None = None
+    model: str | None = None
+
+    for fam_id, needles in _DMI_FAMILY_RULES:
+        if any(n in fam_text for n in needles):
+            family = fam_id
+            break
+
+    if family:
+        for fam_id, ser_id, needles in _DMI_SERIES_RULES:
+            if fam_id == family and any(n in name_text for n in needles):
+                series = ser_id
+                break
+
+    if family and series:
+        for fam_id, ser_id, mod_id, needles in _DMI_MODEL_RULES:
+            if fam_id == family and ser_id == series and any(n in sku_text for n in needles):
+                model = mod_id
+                break
+
+    return {"family": family, "series": series, "model": model}
+
+
+def cmd_hardware(ctx: KensanContext, args: argparse.Namespace) -> int:
+    if getattr(args, "reset", False):
+        removed = remove_dropin(ctx, HARDWARE_DROPIN)
+        if ctx.json_mode:
+            ctx.emit_json({
+                "tool": "uchigumo",
+                "action": "hardware",
+                "reset": True,
+                "pretend": ctx.pretend,
+                "dropin": str(HARDWARE_DROPIN),
+                "removed": removed,
+            })
+        elif not removed and not ctx.pretend:
+            ctx.info(f"Drop-in '{HARDWARE_DROPIN}' was already absent.")
+        return 0
+
+    dmi = _read_dmi_fields()
+    matched = _match_hardware_layers(dmi)
+    use_flags: list[str] = []
+    if matched["family"]:
+        use_flags.append(f"kensan_device_family_{matched['family']}")
+    if matched["series"]:
+        use_flags.append(f"kensan_device_series_{matched['series']}")
+    if matched["model"]:
+        use_flags.append(f"kensan_device_model_{matched['model']}")
+
+    dropin_line = f"app-kensan/kensan-hardware {' '.join(use_flags)}" if use_flags else None
+    applied = False
+    if getattr(args, "apply", False):
+        if dropin_line:
+            content = (
+                "# Auto-detected by uchigumo hardware (DMI 3-level hierarchy: family -> series -> model)\n"
+                f"# Vendor: {dmi.get('sys_vendor', 'unknown')} | SKU: {dmi.get('product_sku', 'unknown')}\n"
+                f"{dropin_line}\n"
+            )
+            write_dropin(ctx, HARDWARE_DROPIN, content, force=getattr(args, "force", False))
+            applied = True
+        elif not ctx.json_mode:
+            ctx.info("Generic PC / no special laptop hardware profile needed; no drop-in written.")
+
+    if ctx.json_mode:
+        ctx.emit_json({
+            "tool": "uchigumo",
+            "action": "hardware",
+            "dmi": dmi,
+            "matched": matched,
+            "use_flags": use_flags,
+            "dropin": str(HARDWARE_DROPIN),
+            "dropin_line": dropin_line,
+            "applied": applied,
+            "pretend": ctx.pretend,
+        })
+        return 0
+
+    ctx.section("Kensan 3-Level Hardware Auto-Detection (uchigumo hardware)")
+    ctx.kv("DMI Vendor / Family", f"{dmi.get('sys_vendor') or 'n/a'} / {dmi.get('product_family') or 'n/a'}")
+    ctx.kv("DMI Product / SKU", f"{dmi.get('product_name') or 'n/a'} / {dmi.get('product_sku') or 'n/a'}")
+    ctx.kv("Layer 1 (family)", matched["family"] or "generic")
+    ctx.kv("Layer 2 (series)", matched["series"] or "none")
+    ctx.kv("Layer 3 (model)", matched["model"] or "none")
+    if dropin_line:
+        ctx.kv("Portage drop-in", dropin_line)
+        if applied:
+            ctx.ok(f"Applied to {HARDWARE_DROPIN}.")
+        else:
+            ctx.info(f"Run 'sudo uchigumo hardware --apply' to write {HARDWARE_DROPIN}.")
+    else:
+        ctx.ok("Generic hardware detected — standard Kensan kernel profile applies.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="uchigumo",
@@ -378,6 +504,29 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_common_arguments(p_tc, include_pretend=False, include_version=False)
 
+    p_hw = sub.add_parser(
+        "hardware",
+        help="Auto-detect 3-level DMI hardware layers (family -> series -> model) and optionally write drop-in",
+    )
+    add_common_arguments(p_hw, include_pretend=True, default_pretend=False, include_version=False)
+    hw_grp = p_hw.add_mutually_exclusive_group()
+    hw_grp.add_argument(
+        "-a",
+        "--apply",
+        action="store_true",
+        help=f"Write detected hardware flags to {HARDWARE_DROPIN}",
+    )
+    hw_grp.add_argument(
+        "--reset",
+        action="store_true",
+        help=f"Remove Kensan-managed drop-in {HARDWARE_DROPIN}",
+    )
+    p_hw.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite target drop-in even if not previously marked by Kensan",
+    )
+
     return parser
 
 
@@ -393,6 +542,8 @@ def main(argv: list[str]) -> int:
         return cmd_bench(ctx, args)
     if cmd == "toolchain":
         return cmd_toolchain(ctx, args)
+    if cmd == "hardware":
+        return cmd_hardware(ctx, args)
     raise KensanError(f"Unknown subcommand: {cmd}")
 
 

@@ -1,0 +1,5 @@
+# Copyright 2026 Kensan Linux Authors
+# Distributed under the terms of the GNU General Public License v2
+
+# Hardware device series/lineup flags for Kensan Linux (KENSAN_DEVICE_SERIES)
+surface-laptop-studio - Microsoft Surface Laptop Studio series (hinge/slate, haptic touchpad, THC touchscreen, LPSS UART stability)
