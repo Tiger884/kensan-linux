@@ -19,7 +19,7 @@ RDEPEND="
 	desktop? ( >=app-kensan/kensan-desktop-meta-0.0.3 )
 	eix? ( app-portage/eix )
 	nagura? ( ~app-kensan/nagura-${PV} )
-	tagane? ( >=app-kensan/tagane-0.0.3 )
+	tagane? ( ~app-kensan/tagane-${PV} )
 	tamegi? ( ~app-kensan/tamegi-${PV}[eix?] )
 	uchigumo? ( ~app-kensan/uchigumo-${PV} )
 	uki? (

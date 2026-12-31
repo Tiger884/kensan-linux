@@ -22,7 +22,7 @@ RDEPEND="
 	>=app-kensan/kensan-lib-${PV}[${PYTHON_SINGLE_USEDEP}]
 	>=app-admin/eclean-kernel-2.99.10[zstd]
 	>=sys-kernel/installkernel-68
-	app-eselect/eselect-kernel
+	app-admin/eselect
 	sys-apps/kmod
 	sys-apps/portage
 	sys-devel/binutils
