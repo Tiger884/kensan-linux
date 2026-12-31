@@ -21,3 +21,6 @@ sys-devel/wild -lto
 app-admin/eclean-kernel zstd
 # Workaround for dracut-109/lsinitrd breakage with app-alternatives/cpio[libarchive] (#966121)
 app-alternatives/cpio gnu -libarchive
+# Override inherited 0.0.3 UKI default so classic GRUB2 systems do not force systemd-utils[boot]
+# (UKI users enable dracut/uki via @kensan-uki or /etc/portage/package.use/installkernel)
+sys-kernel/installkernel -dracut -uki grub -efistub
