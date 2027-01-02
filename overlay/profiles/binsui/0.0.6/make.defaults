@@ -6,5 +6,5 @@ BRANDING_OS_VERSION="0.0.6 (binsui)"
 BRANDING_OS_VERSION_ID="0.0.6"
 BRANDING_OS_PRETTY_NAME="Kensan Linux 0.0.6 (binsui)"
 
-# Allow prebuilt Google Chrome binary license in 0.0.6 desktop profile
-ACCEPT_LICENSE="google-chrome"
+# Allow prebuilt Google Chrome binary license alongside inherited @FREE in 0.0.6 desktop profile
+ACCEPT_LICENSE="${ACCEPT_LICENSE} google-chrome"
