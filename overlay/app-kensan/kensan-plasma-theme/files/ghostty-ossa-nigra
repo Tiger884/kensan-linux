@@ -1,0 +1,23 @@
+# Kensan Linux 0.0.7 — Ghostty theme: Ossa Nigra
+background = #151210
+foreground = #E4E0D9
+cursor-color = #59BFBE
+selection-background = #122427
+selection-foreground = #E4E0D9
+alpha-blending = linear-corrected
+palette = 0=#1D1B18
+palette = 1=#F7938C
+palette = 2=#79CA9C
+palette = 3=#DAB769
+palette = 4=#7FB9E9
+palette = 5=#CB9ED9
+palette = 6=#68CCCA
+palette = 7=#D0CBC4
+palette = 8=#94908A
+palette = 9=#FCAFA7
+palette = 10=#8DE2B1
+palette = 11=#F0CF7F
+palette = 12=#92D0FB
+palette = 13=#DEB3F0
+palette = 14=#83E1DD
+palette = 15=#E9E6DF

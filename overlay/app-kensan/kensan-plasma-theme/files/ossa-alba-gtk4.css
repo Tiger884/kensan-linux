@@ -1,0 +1,77 @@
+/* Kensan Linux 0.0.7 — Ossa Alba («Белоснежная кость и янтарь») GTK 4 / Libadwaita CSS */
+:root {
+  --window-bg-color: #F7F4ED;
+  --window-fg-color: #271E18;
+  --view-bg-color: #FCFAF5;
+  --view-fg-color: #271E18;
+  --headerbar-bg-color: #F7F4ED;
+  --headerbar-fg-color: #271E18;
+  --headerbar-backdrop-color: #F3F0E8;
+  --headerbar-border-color: rgba(39, 30, 24, 0.14);
+  --sidebar-bg-color: #F1EDE4;
+  --sidebar-fg-color: #271E18;
+  --sidebar-backdrop-color: #F3F0E8;
+  --card-bg-color: #FCFAF5;
+  --popover-bg-color: #FEFDFA;
+
+  /* Семантика акцента и статусов */
+  --accent-bg-color: #AD531A;
+  --accent-fg-color: #FEFBF4;
+  --accent-color: #944512;
+  --success-bg-color: #25785B;
+  --success-color: #12664B;
+  --warning-bg-color: #E5A630;
+  --warning-fg-color: #24130B;
+  --warning-color: #8A4E04;
+  --error-bg-color: #B0342C;
+  --error-color: #9F2620;
+}
+
+/* Янтарный кабошон: многослойная глубина + каустика + микроинклюзы */
+button.suggested-action {
+  color: #FEFBF4;
+  text-shadow: 0 1px 1px rgba(82, 36, 17, 0.45);
+  border: 1px solid #803315;
+  background-color: #AD531A;
+  background-image:
+    radial-gradient(ellipse 85% 45% at 50% 4%, rgba(253, 244, 208, 0.48), transparent 68%),
+    radial-gradient(ellipse 72% 40% at 50% 96%, rgba(255, 216, 118, 0.58), transparent 72%),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='32'><circle cx='14' cy='11' r='0.9' fill='%23522411' fill-opacity='0.22'/><ellipse cx='46' cy='18' rx='2.2' ry='0.8' transform='rotate(-18 46 18)' fill='%23FFD876' fill-opacity='0.24'/><circle cx='31' cy='22' r='0.7' fill='%23522411' fill-opacity='0.18'/></svg>"),
+    linear-gradient(180deg, #D6781C 0%, #AD531A 54%, #803315 100%);
+  box-shadow:
+    inset 0 1px 0.5px rgba(253, 244, 208, 0.65),
+    inset 0 -2px 4px rgba(255, 216, 118, 0.36),
+    inset 0 0 0 1px rgba(128, 51, 21, 0.25),
+    0 3px 9px -2px rgba(214, 120, 28, 0.42),
+    0 1px 2px rgba(39, 30, 24, 0.14);
+  transition: all 180ms ease-out;
+}
+
+button.suggested-action:hover {
+  background-image:
+    radial-gradient(ellipse 90% 50% at 50% 6%, rgba(253, 244, 208, 0.62), transparent 70%),
+    radial-gradient(ellipse 80% 48% at 50% 94%, rgba(255, 216, 118, 0.72), transparent 75%),
+    linear-gradient(180deg, #F3A82B 0%, #D6781C 45%, #AD531A 100%);
+  color: #24130B;
+  text-shadow: 0 1px 0 rgba(253, 244, 208, 0.45);
+  box-shadow:
+    inset 0 1px 1px rgba(253, 244, 208, 0.80),
+    inset 0 -2px 6px rgba(255, 216, 118, 0.55),
+    0 5px 14px -2px rgba(243, 168, 43, 0.48),
+    0 1px 2px rgba(39, 30, 24, 0.16);
+}
+
+/* Чёткие границы полей ввода и янтарное кольцо фокуса WCAG 2.2 */
+entry, textview {
+  background-color: #F1EDE4;
+  border: 1px solid #8D8377;
+}
+entry:focus-within {
+  border-color: #AD531A;
+  box-shadow: 0 0 0 2px rgba(173, 83, 26, 0.28);
+}
+
+/* GTK 4.24+ ext-background-effect-v1 explicit blur opt-in */
+window.translucent {
+  backdrop-filter: blur(24px);
+}

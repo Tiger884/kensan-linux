@@ -1,0 +1,34 @@
+[%General]
+author=Kensan Linux Authors
+comment=Ossa Alba 0.0.7 (Calcined Bone & Baltic Amber)
+composite=true
+translucent_windows=true
+blurring=true
+popup_blurring=true
+animate_states=true
+contrast=1.08
+intensity=0.96
+saturation=1.12
+reduce_window_opacity=0
+reduce_menu_opacity=10
+
+[GeneralColors]
+window.color=#F7F4ED
+base.color=#FCFAF5
+alt.base.color=#F1EDE4
+button.color=#FCFAF5
+light.color=#FEFDFA
+mid.light.color=#DED8CE
+dark.color=#BDB4A8
+mid.color=#8D8377
+highlight.color=#AD531A
+inactive.highlight.color=#F6E5CC
+text.color=#271E18
+window.text.color=#271E18
+button.text.color=#271E18
+disabled.text.color=#726A63
+tooltip.text.color=#271E18
+highlight.text.color=#FEFBF4
+link.color=#944512
+link.visited.color=#803315
+progress.indicator.text.color=#FEFBF4

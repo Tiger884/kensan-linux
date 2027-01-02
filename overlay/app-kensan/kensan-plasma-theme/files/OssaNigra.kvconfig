@@ -1,0 +1,34 @@
+[%General]
+author=Kensan Linux Authors
+comment=Ossa Nigra 0.0.7 (Charred Bone & Crude Oil / BAOAC)
+composite=true
+translucent_windows=true
+blurring=true
+popup_blurring=true
+animate_states=true
+contrast=1.15
+intensity=0.88
+saturation=1.05
+reduce_window_opacity=0
+reduce_menu_opacity=10
+
+[GeneralColors]
+window.color=#151210
+base.color=#1D1B18
+alt.base.color=#0D0B09
+button.color=#1D1B18
+light.color=#262421
+mid.light.color=#322F2B
+dark.color=#05070A
+mid.color=#494640
+highlight.color=#09565E
+inactive.highlight.color=#122427
+text.color=#E4E0D9
+window.text.color=#E4E0D9
+button.text.color=#E4E0D9
+disabled.text.color=#97938E
+tooltip.text.color=#E4E0D9
+highlight.text.color=#EAE8E1
+link.color=#68CECC
+link.visited.color=#B188BE
+progress.indicator.text.color=#EAE8E1

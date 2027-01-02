@@ -1,0 +1,23 @@
+# Kensan Linux 0.0.7 — Ghostty theme: Ossa Alba
+background = #F7F4ED
+foreground = #271E18
+cursor-color = #AD531A
+selection-background = #F6E5CC
+selection-foreground = #271E18
+alpha-blending = linear-corrected
+palette = 0=#271E18
+palette = 1=#A32922
+palette = 2=#1B6738
+palette = 3=#875105
+palette = 4=#185A87
+palette = 5=#863B73
+palette = 6=#086869
+palette = 7=#D0CABF
+palette = 8=#70675F
+palette = 9=#BF3728
+palette = 10=#2F7D40
+palette = 11=#AA5613
+palette = 12=#166FA5
+palette = 13=#9C498E
+palette = 14=#0F7876
+palette = 15=#FCFAF5

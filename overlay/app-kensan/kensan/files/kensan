@@ -544,61 +544,83 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_theme = sub.add_parser(
         "theme",
-        help="Switch or inspect Kensan dual Plasma 6 themes (ivory | charred | toggle | status | list)",
+        help="Switch or inspect Kensan Ossa 0.0.7 dual themes (ossa-alba | ossa-nigra | toggle | status | list)",
     )
     add_common_arguments(p_theme, include_pretend=True, default_pretend=False, include_version=False)
     p_theme.add_argument(
         "theme_action",
         nargs="?",
         default="status",
-        help="Action or theme name: status | list | ivory | charred | toggle (aliases: light, dark, bone, oil)",
+        help="Action or theme name: status | list | ossa-alba | ossa-nigra | toggle (aliases: alba, nigra, ivory, charred, light, dark)",
+    )
+    p_theme.add_argument(
+        "--render-profile",
+        choices=("eco", "balanced", "ultra"),
+        default=None,
+        help="Optional 3-tier rendering profile (eco | balanced | ultra)",
     )
 
     return parser
 
 
 _KENSAN_THEMES: dict[str, dict[str, Any]] = {
-    "ivory": {
-        "id": "ivory",
-        "title": "Kensan Ivory Bone & Amber",
+    "ossa-alba": {
+        "id": "ossa-alba",
+        "title": "Ossa Alba — Calcined Bone & Baltic Amber",
         "title_ru": "Белоснежная кость и янтарь",
         "mode": "light",
-        "look_and_feel": "org.kensanlinux.ivory-bone.desktop",
-        "color_scheme": "KensanIvoryBone",
+        "look_and_feel": "org.kensanlinux.ossa-alba.desktop",
+        "color_scheme": "OssaAlba",
+        "legacy_color_schemes": ["KensanIvoryBone"],
+        "legacy_look_and_feel": ["org.kensanlinux.ivory-bone.desktop"],
         "icons": "breeze",
-        "wallpaper_name": "KensanIvoryBone",
-        "wallpaper_path": "/usr/share/wallpapers/KensanIvoryBone/contents/images/3840x2160.svg",
-        "konsole_profile": "KensanIvoryBone.profile",
+        "kvantum_theme": "OssaAlba",
+        "gtk4_css": "/usr/share/kensan/ossa/ossa-alba-gtk4.css",
+        "wallpaper_name": "OssaAlba",
+        "wallpaper_path": "/usr/share/wallpapers/OssaAlba/contents/images/3840x2160.svg",
+        "konsole_profile": "OssaAlba.profile",
         "gtk_prefer_dark": False,
-        "accent_hex": "#C87A19",
+        "accent_hex": "#AD531A",
+        "portal_color_scheme": 2,
+        "portal_accent_srgb": [0.6784, 0.3255, 0.1020],
     },
-    "charred": {
-        "id": "charred",
-        "title": "Kensan Charred Bone & Petroleum",
+    "ossa-nigra": {
+        "id": "ossa-nigra",
+        "title": "Ossa Nigra — Charred Bone & Crude Oil",
         "title_ru": "Обугленная кость и нефть",
         "mode": "dark",
-        "look_and_feel": "org.kensanlinux.charred-bone.desktop",
-        "color_scheme": "KensanCharredBone",
+        "look_and_feel": "org.kensanlinux.ossa-nigra.desktop",
+        "color_scheme": "OssaNigra",
+        "legacy_color_schemes": ["KensanCharredBone"],
+        "legacy_look_and_feel": ["org.kensanlinux.charred-bone.desktop"],
         "icons": "breeze-dark",
-        "wallpaper_name": "KensanCharredBone",
-        "wallpaper_path": "/usr/share/wallpapers/KensanCharredBone/contents/images/3840x2160.svg",
-        "konsole_profile": "KensanCharredBone.profile",
+        "kvantum_theme": "OssaNigra",
+        "gtk4_css": "/usr/share/kensan/ossa/ossa-nigra-gtk4.css",
+        "wallpaper_name": "OssaNigra",
+        "wallpaper_path": "/usr/share/wallpapers/OssaNigra/contents/images/3840x2160.svg",
+        "konsole_profile": "OssaNigra.profile",
         "gtk_prefer_dark": True,
-        "accent_hex": "#2E7D82",
+        "accent_hex": "#59BFBE",
+        "portal_color_scheme": 1,
+        "portal_accent_srgb": [0.3490, 0.7490, 0.7451],
     },
 }
 
 _THEME_ALIASES: dict[str, str] = {
-    "ivory": "ivory",
-    "ivory-bone": "ivory",
-    "light": "ivory",
-    "bone": "ivory",
-    "amber": "ivory",
-    "charred": "charred",
-    "charred-bone": "charred",
-    "dark": "charred",
-    "oil": "charred",
-    "petroleum": "charred",
+    "ossa-alba": "ossa-alba",
+    "alba": "ossa-alba",
+    "ivory": "ossa-alba",
+    "ivory-bone": "ossa-alba",
+    "light": "ossa-alba",
+    "bone": "ossa-alba",
+    "amber": "ossa-alba",
+    "ossa-nigra": "ossa-nigra",
+    "nigra": "ossa-nigra",
+    "charred": "ossa-nigra",
+    "charred-bone": "ossa-nigra",
+    "dark": "ossa-nigra",
+    "oil": "ossa-nigra",
+    "petroleum": "ossa-nigra",
 }
 
 
@@ -641,7 +663,12 @@ def _read_active_theme_state(config_home: Path | None = None) -> dict[str, Any]:
 
     active_id = "unknown"
     for tid, spec in _KENSAN_THEMES.items():
-        if color_scheme == spec["color_scheme"] or lnf == spec["look_and_feel"]:
+        if (
+            color_scheme == spec["color_scheme"]
+            or lnf == spec["look_and_feel"]
+            or color_scheme in spec.get("legacy_color_schemes", [])
+            or lnf in spec.get("legacy_look_and_feel", [])
+        ):
             active_id = tid
             break
 
@@ -690,7 +717,7 @@ def cmd_theme(ctx: KensanContext, args: argparse.Namespace) -> int:
         if ctx.json_mode:
             ctx.emit_json(payload)
             return 0
-        ctx.section("Kensan Linux 0.0.6 Themes")
+        ctx.section("Kensan Linux 0.0.7 Ossa Themes")
         for tid, spec in _KENSAN_THEMES.items():
             ctx.kv(tid, f"{spec['title']} ({spec['title_ru']}) — mode={spec['mode']}, accent={spec['accent_hex']}")
         return 0
@@ -710,12 +737,12 @@ def cmd_theme(ctx: KensanContext, args: argparse.Namespace) -> int:
 
     if action == "toggle":
         cur = _read_active_theme_state(cfg_home)["active_theme"]
-        target_id = "charred" if cur == "ivory" else "ivory"
+        target_id = "ossa-nigra" if cur == "ossa-alba" else "ossa-alba"
     elif action in _THEME_ALIASES:
         target_id = _THEME_ALIASES[action]
     else:
         raise KensanError(
-            f"Unknown theme action '{action}'. Use: status | list | ivory | charred | toggle"
+            f"Unknown theme action '{action}'. Use: status | list | ossa-alba | ossa-nigra | toggle"
         )
 
     spec = _KENSAN_THEMES[target_id]

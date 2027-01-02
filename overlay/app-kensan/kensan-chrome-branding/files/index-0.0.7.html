@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kensan Linux 0.0.7 — Ossa</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-canvas: #F7F4ED;
+      --bg-sunken: #F1EDE4;
+      --bg-elev1: #FCFAF5;
+      --border-subtle: #DED8CE;
+      --border-interactive: #8D8377;
+      --fg-primary: #271E18;
+      --fg-secondary: #574E46;
+      --accent: #AD531A;
+      --accent-fg: #FEFBF4;
+      --accent-hover: #D6781C;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-canvas: #151210;
+        --bg-sunken: #0D0B09;
+        --bg-elev1: #1D1B18;
+        --border-subtle: #322F2B;
+        --border-interactive: #6B6760;
+        --fg-primary: #E4E0D9;
+        --fg-secondary: #BAB6B0;
+        --accent: #09565E;
+        --accent-fg: #EAE8E1;
+        --accent-hover: #0F686A;
+      }
+    }
+    @media (prefers-contrast: more) {
+      :root { --border-subtle: var(--border-interactive); }
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: var(--bg-canvas);
+      color: var(--fg-primary);
+      font-family: "Golos Text", "Inter", "Noto Sans", system-ui, sans-serif;
+    }
+    main {
+      width: min(680px, 92vw);
+      padding: 2.2rem;
+      border-radius: 16px;
+      background: var(--bg-elev1);
+      border: 1px solid var(--border-subtle);
+    }
+    h1 { margin: 0 0 0.4rem; font-size: 1.7rem; letter-spacing: -0.02em; }
+    p { margin: 0 0 1.4rem; color: var(--fg-secondary); }
+    form { display: flex; gap: 0.6rem; }
+    input[type="search"] {
+      flex: 1;
+      padding: 0.72rem 1rem;
+      border-radius: 10px;
+      border: 1px solid var(--border-interactive);
+      background: var(--bg-sunken);
+      color: var(--fg-primary);
+      font-size: 1rem;
+    }
+    input[type="search"]:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    button {
+      padding: 0.72rem 1.25rem;
+      border-radius: 10px;
+      border: 1px solid #803315;
+      color: var(--accent-fg);
+      background: linear-gradient(180deg, #D6781C 0%, #AD531A 54%, #803315 100%);
+      box-shadow: inset 0 1px 0.5px rgba(253,244,208,0.65), inset 0 -2px 4px rgba(255,216,118,0.36);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    @media (prefers-color-scheme: dark) {
+      button {
+        border-color: rgba(89, 191, 190, 0.55);
+        background: linear-gradient(180deg, #09565E 0%, #15282F 58%, #05070A 100%);
+        box-shadow: inset 0 1px 0 rgba(170,185,189,0.52), 0 4px 12px rgba(5,7,10,0.65);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Kensan Linux 0.0.7</h1>
+    <p>Ossa Alba &amp; Ossa Nigra — Calcined Bone &amp; Baltic Amber / Charred Bone &amp; Crude Oil</p>
+    <form action="https://duckduckgo.com/" method="get">
+      <input type="search" name="q" placeholder="Search the web..." autofocus>
+      <button type="submit">Search</button>
+    </form>
+  </main>
+</body>
+</html>

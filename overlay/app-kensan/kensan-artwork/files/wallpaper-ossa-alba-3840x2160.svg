@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3840 2160" width="3840" height="2160">
+  <defs>
+    <linearGradient id="boneCanvas" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEFDFA"/>
+      <stop offset="52%" stop-color="#F7F4ED"/>
+      <stop offset="100%" stop-color="#F1EDE4"/>
+    </linearGradient>
+    <radialGradient id="amberCaustic" cx="72%" cy="62%" r="44%">
+      <stop offset="0%" stop-color="#FDF4D0" stop-opacity="0.72"/>
+      <stop offset="28%" stop-color="#FFD876" stop-opacity="0.54"/>
+      <stop offset="55%" stop-color="#F3A82B" stop-opacity="0.30"/>
+      <stop offset="78%" stop-color="#D6781C" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#AD531A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="amberVein" x1="25%" y1="100%" x2="88%" y2="12%">
+      <stop offset="0%" stop-color="#803315" stop-opacity="0.0"/>
+      <stop offset="35%" stop-color="#AD531A" stop-opacity="0.22"/>
+      <stop offset="65%" stop-color="#D6781C" stop-opacity="0.34"/>
+      <stop offset="85%" stop-color="#FFD876" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#FDF4D0" stop-opacity="0.0"/>
+    </linearGradient>
+  </defs>
+  <rect width="3840" height="2160" fill="url(#boneCanvas)"/>
+  <path d="M 1450 2160 C 1980 1540, 2560 980, 3840 320 L 3840 1280 C 2950 1580, 2380 1860, 1980 2160 Z" fill="url(#amberVein)"/>
+  <ellipse cx="2760" cy="1340" rx="1320" ry="780" fill="url(#amberCaustic)"/>
+  <circle cx="2880" cy="1260" r="14" fill="#522411" fill-opacity="0.06"/>
+  <ellipse cx="2640" cy="1420" rx="34" ry="11" transform="rotate(-22 2640 1420)" fill="#FFD876" fill-opacity="0.12"/>
+</svg>

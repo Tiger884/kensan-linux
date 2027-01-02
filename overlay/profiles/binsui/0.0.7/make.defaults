@@ -1,0 +1,8 @@
+# Kensan Linux 0.0.7 (binsui) — delta on top of binsui/0.0.6:
+# Ossa paired material design system (Ossa Alba & Ossa Nigra), OKLCH/sRGB tokens.json,
+# Kvantum/GTK4/Hyprland/Quickshell/terminal palettes, and Ossa Nigra boot chain.
+
+# Branding metadata for branding.eclass (sys-apps/baselayout >=2.18-r1, openrc >=0.63-r2)
+BRANDING_OS_VERSION="0.0.7 (binsui)"
+BRANDING_OS_VERSION_ID="0.0.7"
+BRANDING_OS_PRETTY_NAME="Kensan Linux 0.0.7 (binsui)"

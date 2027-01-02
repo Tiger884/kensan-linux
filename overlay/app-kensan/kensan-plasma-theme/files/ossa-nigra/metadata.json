@@ -1,0 +1,26 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "kensan@kensan-linux.org",
+                "Name": "Kensan Linux Project"
+            }
+        ],
+        "Category": "",
+        "Description": "Kensan Linux 0.0.7 Dark Global Theme — Ossa Nigra (Charred Bone & Crude Oil / BAOAC)",
+        "Description[ru]": "Тёмная глобальная тема Kensan Linux 0.0.7 — Ossa Nigra (Обугленная кость и нефть)",
+        "Id": "org.kensanlinux.ossa-nigra.desktop",
+        "License": "GPL-2.0-only",
+        "Name": "Ossa Nigra",
+        "Name[ru]": "Ossa Nigra — Обугленная кость и нефть",
+        "Version": "0.0.7",
+        "Website": "https://github.com/Tiger884/kensan-linux"
+    },
+    "Keywords": "Desktop;Workspace;Appearance;Look and Feel;Kensan;Ossa;Nigra;Dark;Charred;Bone;Oil;",
+    "X-KPackage-Dependencies": [
+        "kns://colorschemes.knsrc/api.kde-look.org/OssaNigra"
+    ],
+    "X-Plasma-APIVersion": "2",
+    "X-Plasma-MainScript": "defaults"
+}

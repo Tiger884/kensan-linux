@@ -1,0 +1,67 @@
+/* Kensan Linux 0.0.7 — Ossa Nigra («Обугленная кость и нефть») GTK 4 / Libadwaita CSS */
+:root {
+  --window-bg-color: #151210;
+  --window-fg-color: #E4E0D9;
+  --view-bg-color: #1D1B18;
+  --view-fg-color: #E4E0D9;
+  --headerbar-bg-color: #151210;
+  --headerbar-fg-color: #E4E0D9;
+  --headerbar-backdrop-color: #110F0D;
+  --sidebar-bg-color: #0D0B09;
+  --sidebar-fg-color: #E4E0D9;
+  --card-bg-color: #1D1B18;
+  --popover-bg-color: #262421;
+
+  --accent-bg-color: #09565E;
+  --accent-fg-color: #EAE8E1;
+  --accent-color: #68CECC;
+  --success-bg-color: #195844;
+  --success-color: #7CD4B3;
+  --warning-bg-color: #6E4D13;
+  --warning-color: #EBC372;
+  --error-bg-color: #852E2E;
+  --error-color: #F7928F;
+}
+
+/* Глянцевая нефтяная кнопка поверх матового обугленного фона */
+button.suggested-action {
+  color: #EAE8E1;
+  border: 1px solid rgba(89, 191, 190, 0.55);
+  background-color: #09565E;
+  background-image:
+    linear-gradient(168deg, rgba(170, 185, 189, 0.24) 0%, rgba(170, 185, 189, 0.04) 38%, transparent 42%),
+    linear-gradient(180deg, #09565E 0%, #15282F 58%, #05070A 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(170, 185, 189, 0.52),
+    inset 0 -1px 0 rgba(177, 136, 190, 0.22),
+    0 4px 12px rgba(5, 7, 10, 0.65);
+  transition: all 180ms ease-out;
+}
+
+button.suggested-action:hover {
+  border-color: #59BFBE;
+  background-image:
+    linear-gradient(162deg, rgba(170, 185, 189, 0.34) 0%, rgba(89, 191, 190, 0.12) 40%, transparent 45%),
+    linear-gradient(180deg, #0F686A 0%, #09565E 55%, #15282F 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(234, 232, 225, 0.65),
+    0 0 14px -3px rgba(89, 191, 190, 0.35),
+    0 4px 14px rgba(5, 7, 10, 0.72);
+}
+
+/* Тонкоплёночный фокус: строгий 2px радужный отблеск BAOAC Code 2 */
+entry {
+  background-color: #0D0B09;
+  border: 1px solid #6B6760;
+}
+entry:focus-within {
+  border-color: #59BFBE;
+  box-shadow:
+    0 0 0 1px rgba(117, 154, 209, 0.45),
+    0 0 10px -2px rgba(89, 191, 190, 0.38);
+}
+
+/* GTK 4.24+ ext-background-effect-v1 explicit blur opt-in */
+window.translucent {
+  backdrop-filter: blur(24px);
+}

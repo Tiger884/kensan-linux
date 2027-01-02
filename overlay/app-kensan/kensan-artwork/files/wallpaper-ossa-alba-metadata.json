@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "kensan@kensan-linux.org",
+                "Name": "Kensan Linux Project"
+            }
+        ],
+        "Id": "OssaAlba",
+        "License": "GPL-2.0-only",
+        "Name": "Ossa Alba (Calcined Bone & Baltic Amber)",
+        "Name[ru]": "Ossa Alba (Белоснежная кость и янтарь)"
+    }
+}

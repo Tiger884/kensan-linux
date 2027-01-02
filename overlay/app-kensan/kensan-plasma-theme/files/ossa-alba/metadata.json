@@ -1,0 +1,26 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "kensan@kensan-linux.org",
+                "Name": "Kensan Linux Project"
+            }
+        ],
+        "Category": "",
+        "Description": "Kensan Linux 0.0.7 Light Global Theme — Ossa Alba (Calcined Bone & Baltic Amber)",
+        "Description[ru]": "Светлая глобальная тема Kensan Linux 0.0.7 — Ossa Alba (Белоснежная кость и янтарь)",
+        "Id": "org.kensanlinux.ossa-alba.desktop",
+        "License": "GPL-2.0-only",
+        "Name": "Ossa Alba",
+        "Name[ru]": "Ossa Alba — Белоснежная кость и янтарь",
+        "Version": "0.0.7",
+        "Website": "https://github.com/Tiger884/kensan-linux"
+    },
+    "Keywords": "Desktop;Workspace;Appearance;Look and Feel;Kensan;Ossa;Alba;Light;Bone;Amber;",
+    "X-KPackage-Dependencies": [
+        "kns://colorschemes.knsrc/api.kde-look.org/OssaAlba"
+    ],
+    "X-Plasma-APIVersion": "2",
+    "X-Plasma-MainScript": "defaults"
+}

@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "kensan@kensan-linux.org",
+                "Name": "Kensan Linux Project"
+            }
+        ],
+        "Id": "OssaNigra",
+        "License": "GPL-2.0-only",
+        "Name": "Ossa Nigra (Charred Bone & Crude Oil)",
+        "Name[ru]": "Ossa Nigra (Обугленная кость и нефть)"
+    }
+}

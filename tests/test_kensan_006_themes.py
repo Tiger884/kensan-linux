@@ -80,24 +80,24 @@ class TestKensan006ThemesAndChromeBranding(unittest.TestCase):
                     rc = kensan_mod.main(["theme", "list", "--json"])
                 self.assertEqual(rc, 0)
                 lst = json.loads(buf.getvalue())
-                self.assertEqual({t["id"] for t in lst["themes"]}, {"ivory", "charred"})
+                self.assertEqual({t["id"] for t in lst["themes"]}, {"ossa-alba", "ossa-nigra"})
 
                 buf2 = io.StringIO()
                 with redirect_stdout(buf2):
                     rc2 = kensan_mod.main(["theme", "status", "--json"])
                 self.assertEqual(rc2, 0)
                 st = json.loads(buf2.getvalue())
-                self.assertEqual(st["active_theme"], "ivory")
+                self.assertEqual(st["active_theme"], "ossa-alba")
 
-                # Toggle from ivory -> charred in --pretend mode
+                # Toggle from ossa-alba (legacy KensanIvoryBone) -> ossa-nigra in --pretend mode
                 buf3 = io.StringIO()
                 with redirect_stdout(buf3):
                     rc3 = kensan_mod.main(["theme", "toggle", "--pretend", "--json"])
                 self.assertEqual(rc3, 0)
                 tog = json.loads(buf3.getvalue())
                 self.assertTrue(tog["pretend"])
-                self.assertEqual(tog["theme"]["id"], "charred")
-                self.assertEqual(tog["theme"]["color_scheme"], "KensanCharredBone")
+                self.assertEqual(tog["theme"]["id"], "ossa-nigra")
+                self.assertEqual(tog["theme"]["color_scheme"], "OssaNigra")
             finally:
                 if old_xdg is None:
                     os.environ.pop("XDG_CONFIG_HOME", None)
