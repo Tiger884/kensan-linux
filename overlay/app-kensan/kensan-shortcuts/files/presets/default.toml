@@ -20,10 +20,10 @@ keys = ["Meta+Return", "Ctrl+Alt+T"]
 [[bindings]]
 group = "launchers"
 kind = "service"
-component = "org.kde.falkon.desktop"
+component = "google-chrome.desktop"
 action = "_launch"
-friendly_component = "Falkon"
-friendly_action = "Falkon"
+friendly_component = "Kensan Browser"
+friendly_action = "Kensan Browser"
 keys = ["Meta+B"]
 
 [[bindings]]

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3840 2160" width="3840" height="2160">
+  <defs>
+    <linearGradient id="cb_base" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#171A1B"/>
+      <stop offset="50%" stop-color="#111314"/>
+      <stop offset="100%" stop-color="#0B0D0E"/>
+    </linearGradient>
+    <radialGradient id="cb_oil_glow" cx="72%" cy="28%" r="54%">
+      <stop offset="0%" stop-color="#3FA0A6" stop-opacity="0.18"/>
+      <stop offset="48%" stop-color="#2E7D82" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#111314" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cb_ridge1" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#181C1E"/>
+      <stop offset="100%" stop-color="#131719"/>
+    </linearGradient>
+    <linearGradient id="cb_ridge2" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1E2326"/>
+      <stop offset="100%" stop-color="#15191B"/>
+    </linearGradient>
+  </defs>
+  <rect width="3840" height="2160" fill="url(#cb_base)"/>
+  <rect width="3840" height="2160" fill="url(#cb_oil_glow)"/>
+  <!-- Charred obsidian & crude-oil layered strata -->
+  <path d="M0 1320 C 780 1160, 1460 1520, 2320 1280 C 2960 1110, 3420 1240, 3840 1140 L3840 2160 L0 2160 Z" fill="url(#cb_ridge1)" opacity="0.92"/>
+  <path d="M0 1640 C 860 1480, 1680 1820, 2660 1580 C 3180 1450, 3540 1540, 3840 1480 L3840 2160 L0 2160 Z" fill="url(#cb_ridge2)" opacity="0.96"/>
+  <!-- Petroleum-sheen & bone-ash contour lines -->
+  <path d="M0 1320 C 780 1160, 1460 1520, 2320 1280 C 2960 1110, 3420 1240, 3840 1140" fill="none" stroke="#3FA0A6" stroke-width="3.5" opacity="0.45"/>
+  <path d="M0 1640 C 860 1480, 1680 1820, 2660 1580 C 3180 1450, 3540 1540, 3840 1480" fill="none" stroke="#EAE4D8" stroke-width="2" opacity="0.18"/>
+  <!-- Subtle petroleum ring -->
+  <circle cx="2780" cy="610" r="240" fill="none" stroke="#3FA0A6" stroke-width="3" opacity="0.24"/>
+  <circle cx="2780" cy="610" r="145" fill="#2E7D82" opacity="0.10"/>
+</svg>

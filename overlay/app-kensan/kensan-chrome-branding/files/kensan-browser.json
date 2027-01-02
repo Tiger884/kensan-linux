@@ -1,0 +1,37 @@
+{
+  "HomepageLocation": "file:///usr/share/kensan/chrome/startpage/index.html",
+  "HomepageIsNewTabPage": false,
+  "NewTabPageLocation": "file:///usr/share/kensan/chrome/startpage/index.html",
+  "RestoreOnStartup": 4,
+  "RestoreOnStartupURLs": [
+    "file:///usr/share/kensan/chrome/startpage/index.html"
+  ],
+  "ShowHomeButton": true,
+  "BookmarkBarEnabled": true,
+  "DefaultBrowserSettingEnabled": false,
+  "MetricsReportingEnabled": false,
+  "PromotionalTabsEnabled": false,
+  "PrivacySandboxPromptEnabled": false,
+  "BackgroundModeEnabled": false,
+  "ManagedBookmarks": [
+    {
+      "toplevel_name": "Kensan Linux"
+    },
+    {
+      "name": "Kensan GitHub",
+      "url": "https://github.com/Tiger884/kensan-linux"
+    },
+    {
+      "name": "Gentoo Wiki",
+      "url": "https://wiki.gentoo.org/"
+    },
+    {
+      "name": "Gentoo Packages",
+      "url": "https://packages.gentoo.org/"
+    },
+    {
+      "name": "KDE Plasma 6 Docs",
+      "url": "https://docs.kde.org/"
+    }
+  ]
+}

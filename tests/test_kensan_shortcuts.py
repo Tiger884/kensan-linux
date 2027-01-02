@@ -487,6 +487,7 @@ class TestStatusInvariantsAndCLIJson(unittest.TestCase):
             # Stage valid executable .desktop files so SHORTCUTS_BROKEN_DESKTOP_REF passes
             for name in (
                 "org.kde.konsole.desktop",
+                "google-chrome.desktop",
                 "org.kde.falkon.desktop",
                 "org.kde.kate.desktop",
                 "org.kde.kcalc.desktop",
@@ -515,7 +516,7 @@ class TestStatusInvariantsAndCLIJson(unittest.TestCase):
                 config_home=cfg_home,
                 data_home=data_home,
                 state_home=state_home,
-                xdg_data_dirs=f"{kensan_share}:{local_share}:/usr/share",
+                xdg_data_dirs=f"{local_share}:/usr/share",
                 xdg_config_dirs=str(cfg_home),
                 presets_dir=PRESETS_DIR,
                 force_offline=True,

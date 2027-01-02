@@ -849,6 +849,8 @@ class ShortcutsEngine:
             stock_candidates.append(set(rec.default_keys))
         if target_pair in PLASMA_67_STOCK_SHORTCUTS:
             stock_candidates.append(set(PLASMA_67_STOCK_SHORTCUTS[target_pair]))
+        if target_pair == ("org.kde.falkon.desktop", "_launch"):
+            stock_candidates.append({"Meta+B"})
 
         cur_set = set(rec.keys)
         if not cur_set:

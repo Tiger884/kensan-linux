@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Kensan Browser — Start</title>
+  <style>
+    /* Default: Ivory Bone & Amber (Белоснежная кость и янтарь) */
+    :root {
+      --bg: #FAF8F3;
+      --surface: #FFFEFB;
+      --secondary: #E6DFD0;
+      --accent: #C87A19;
+      --highlight: #DE8E24;
+      --text: #1C1915;
+      --muted: #665E52;
+      --glow: rgba(200, 122, 25, 0.14);
+      --btn-fg: #FFFEFB;
+    }
+    /* Dark: Charred Bone & Petroleum (Обугленная кость и нефть) */
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111314;
+        --surface: #181B1C;
+        --secondary: #2A2F31;
+        --accent: #2E7D82;
+        --highlight: #3FA0A6;
+        --text: #EAE4D8;
+        --muted: #989D9B;
+        --glow: rgba(46, 125, 130, 0.18);
+        --btn-fg: #111314;
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 18%, var(--glow), transparent 55%), var(--bg);
+      color: var(--text);
+      font-family: "Noto Sans", system-ui, sans-serif;
+      padding: 2rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+    .brand img {
+      width: 56px;
+      height: 56px;
+    }
+    .brand h1 {
+      font-size: 1.85rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    .brand span {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-family: "JetBrains Mono", monospace;
+      margin-top: 0.15rem;
+    }
+    form.search {
+      width: 100%;
+      max-width: 620px;
+      display: flex;
+      gap: 0.6rem;
+      margin-bottom: 2.4rem;
+    }
+    form.search input {
+      flex: 1;
+      background: var(--surface);
+      color: var(--text);
+      border: 1.5px solid var(--secondary);
+      border-radius: 12px;
+      padding: 0.85rem 1.15rem;
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    form.search input:focus {
+      border-color: var(--accent);
+    }
+    form.search button {
+      background: var(--accent);
+      color: var(--btn-fg);
+      border: none;
+      border-radius: 12px;
+      padding: 0 1.4rem;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    form.search button:hover {
+      background: var(--highlight);
+    }
+    .grid {
+      width: 100%;
+      max-width: 620px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 0.9rem;
+    }
+    .tile {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      background: var(--surface);
+      border: 1px solid var(--secondary);
+      border-radius: 12px;
+      padding: 1rem 1.1rem;
+      text-decoration: none;
+      color: var(--text);
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .tile:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+    }
+    .tile strong {
+      font-size: 0.95rem;
+      color: var(--accent);
+    }
+    .tile small {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    footer {
+      margin-top: 3rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-family: "JetBrains Mono", monospace;
+    }
+  </style>
+</head>
+<body>
+  <div class="brand">
+    <img src="file:///usr/share/kensan/artwork/kensan-browser.svg" alt="Kensan Browser">
+    <div>
+      <h1>Kensan Linux</h1>
+      <span>0.0.6 (binsui) // Ivory Bone &amp; Charred Bone</span>
+    </div>
+  </div>
+
+  <form class="search" action="https://www.google.com/search" method="get">
+    <input type="text" name="q" placeholder="Поиск или введите адрес…" autofocus autocomplete="off">
+    <button type="submit">Найти</button>
+  </form>
+
+  <div class="grid">
+    <a class="tile" href="https://github.com/Tiger884/kensan-linux">
+      <strong>Kensan Linux</strong>
+      <small>Репозиторий и документация</small>
+    </a>
+    <a class="tile" href="https://wiki.gentoo.org/">
+      <strong>Gentoo Wiki</strong>
+      <small>Справочник базовой системы</small>
+    </a>
+    <a class="tile" href="https://packages.gentoo.org/">
+      <strong>Gentoo Packages</strong>
+      <small>Дерево пакетов ::gentoo</small>
+    </a>
+    <a class="tile" href="https://docs.kde.org/">
+      <strong>KDE Plasma 6</strong>
+      <small>Руководства приложений KDE</small>
+    </a>
+  </div>
+
+  <footer>Kensan Linux 0.0.6 &bull; Wayland + Qt6 &bull; kensan theme ivory | charred</footer>
+</body>
+</html>

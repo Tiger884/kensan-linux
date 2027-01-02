@@ -6,6 +6,7 @@
 		<name>Kensan Linux Project</name>
 	</maintainer>
 	<use>
+		<flag name="chrome">Include <pkg>www-client/google-chrome</pkg> (Qt6/Wayland) with <pkg>app-kensan/kensan-chrome-branding</pkg></flag>
 		<flag name="falkon">Include <pkg>www-client/falkon</pkg> and <pkg>app-kensan/kensan-falkon-branding</pkg> (pulls <pkg>dev-qt/qtwebengine</pkg>)</flag>
 		<flag name="libreoffice">Include <pkg>app-office/libreoffice</pkg> (Qt6/KDE build without GTK/Java/MariaDB)</flag>
 		<flag name="plymouth">Include <pkg>sys-boot/plymouth</pkg>, <pkg>sys-boot/plymouth-openrc-plugin</pkg>, and <pkg>app-kensan/kensan-plymouth-theme</pkg></flag>

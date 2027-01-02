@@ -362,7 +362,13 @@ def cmd_audit(ctx: KensanContext, args: argparse.Namespace) -> int:
     kensan_pkgs = [cpv for cpv in vdb_cpvs if cpv.startswith("app-kensan/")]
 
     is_legacy_cli = prof["profile"].endswith(("binsui/0.0.1", "binsui/0.0.2"))
-    active_watchlist = _FORBIDDEN_FOOTPRINT_WATCHLIST + (
+    has_chrome = "www-client/google-chrome" in vdb_cps
+    base_watchlist = tuple(
+        w
+        for w in _FORBIDDEN_FOOTPRINT_WATCHLIST
+        if not (has_chrome and w in ("x11-libs/gtk+", "gui-libs/gtk"))
+    )
+    active_watchlist = base_watchlist + (
         _CLI_ONLY_WATCHLIST if is_legacy_cli else ()
     )
     heavy_present = [
@@ -536,7 +542,230 @@ def build_parser() -> argparse.ArgumentParser:
         help="Manage KDE Plasma 6 Wayland global shortcuts (delegates to kensan-shortcuts)",
     )
 
+    p_theme = sub.add_parser(
+        "theme",
+        help="Switch or inspect Kensan dual Plasma 6 themes (ivory | charred | toggle | status | list)",
+    )
+    add_common_arguments(p_theme, include_pretend=True, default_pretend=False, include_version=False)
+    p_theme.add_argument(
+        "theme_action",
+        nargs="?",
+        default="status",
+        help="Action or theme name: status | list | ivory | charred | toggle (aliases: light, dark, bone, oil)",
+    )
+
     return parser
+
+
+_KENSAN_THEMES: dict[str, dict[str, Any]] = {
+    "ivory": {
+        "id": "ivory",
+        "title": "Kensan Ivory Bone & Amber",
+        "title_ru": "Белоснежная кость и янтарь",
+        "mode": "light",
+        "look_and_feel": "org.kensanlinux.ivory-bone.desktop",
+        "color_scheme": "KensanIvoryBone",
+        "icons": "breeze",
+        "wallpaper_name": "KensanIvoryBone",
+        "wallpaper_path": "/usr/share/wallpapers/KensanIvoryBone/contents/images/3840x2160.svg",
+        "konsole_profile": "KensanIvoryBone.profile",
+        "gtk_prefer_dark": False,
+        "accent_hex": "#C87A19",
+    },
+    "charred": {
+        "id": "charred",
+        "title": "Kensan Charred Bone & Petroleum",
+        "title_ru": "Обугленная кость и нефть",
+        "mode": "dark",
+        "look_and_feel": "org.kensanlinux.charred-bone.desktop",
+        "color_scheme": "KensanCharredBone",
+        "icons": "breeze-dark",
+        "wallpaper_name": "KensanCharredBone",
+        "wallpaper_path": "/usr/share/wallpapers/KensanCharredBone/contents/images/3840x2160.svg",
+        "konsole_profile": "KensanCharredBone.profile",
+        "gtk_prefer_dark": True,
+        "accent_hex": "#2E7D82",
+    },
+}
+
+_THEME_ALIASES: dict[str, str] = {
+    "ivory": "ivory",
+    "ivory-bone": "ivory",
+    "light": "ivory",
+    "bone": "ivory",
+    "amber": "ivory",
+    "charred": "charred",
+    "charred-bone": "charred",
+    "dark": "charred",
+    "oil": "charred",
+    "petroleum": "charred",
+}
+
+
+def _read_active_theme_state(config_home: Path | None = None) -> dict[str, Any]:
+    cfg_dir = config_home or Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+    kdeglobals = cfg_dir / "kdeglobals"
+    konsolerc = cfg_dir / "konsolerc"
+
+    color_scheme = ""
+    lnf = ""
+    icons = ""
+    if kdeglobals.is_file():
+        sec = ""
+        for raw in kdeglobals.read_text(encoding="utf-8", errors="replace").splitlines():
+            ln = raw.strip()
+            if ln.startswith("[") and ln.endswith("]"):
+                sec = ln[1:-1].strip()
+                continue
+            if "=" not in ln:
+                continue
+            k, v = (p.strip() for p in ln.split("=", 1))
+            if sec == "General" and k == "ColorScheme":
+                color_scheme = v
+            elif sec == "KDE" and k == "LookAndFeelPackage":
+                lnf = v
+            elif sec == "Icons" and k == "Theme":
+                icons = v
+
+    konsole_profile = ""
+    if konsolerc.is_file():
+        sec = ""
+        for raw in konsolerc.read_text(encoding="utf-8", errors="replace").splitlines():
+            ln = raw.strip()
+            if ln.startswith("[") and ln.endswith("]"):
+                sec = ln[1:-1].strip()
+                continue
+            if sec == "Desktop Entry" and ln.startswith("DefaultProfile="):
+                konsole_profile = ln.split("=", 1)[1].strip()
+                break
+
+    active_id = "unknown"
+    for tid, spec in _KENSAN_THEMES.items():
+        if color_scheme == spec["color_scheme"] or lnf == spec["look_and_feel"]:
+            active_id = tid
+            break
+
+    return {
+        "active_theme": active_id,
+        "color_scheme": color_scheme or "(default)",
+        "look_and_feel": lnf or "(default)",
+        "icons": icons or "(default)",
+        "konsole_profile": konsole_profile or "(default)",
+    }
+
+
+def _set_gtk_dark_preference(config_home: Path, prefer_dark: bool) -> list[str]:
+    updated: list[str] = []
+    val = "1" if prefer_dark else "0"
+    for gtk_dir in ("gtk-3.0", "gtk-4.0"):
+        ini = config_home / gtk_dir / "settings.ini"
+        ini.parent.mkdir(parents=True, exist_ok=True)
+        lines = ini.read_text(encoding="utf-8", errors="replace").splitlines() if ini.is_file() else ["[Settings]"]
+        if not any(ln.strip() == "[Settings]" for ln in lines):
+            lines.insert(0, "[Settings]")
+        replaced = False
+        for i, ln in enumerate(lines):
+            if ln.strip().startswith("gtk-application-prefer-dark-theme="):
+                lines[i] = f"gtk-application-prefer-dark-theme={val}"
+                replaced = True
+                break
+        if not replaced:
+            lines.append(f"gtk-application-prefer-dark-theme={val}")
+        ini.write_text("\n".join(lines).rstrip("\n") + "\n", encoding="utf-8")
+        updated.append(str(ini))
+    return updated
+
+
+def cmd_theme(ctx: KensanContext, args: argparse.Namespace) -> int:
+    action = (args.theme_action or "status").strip().lower()
+    cfg_home = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+
+    if action == "list":
+        payload = {
+            "tool": "kensan",
+            "action": "theme",
+            "subaction": "list",
+            "themes": list(_KENSAN_THEMES.values()),
+        }
+        if ctx.json_mode:
+            ctx.emit_json(payload)
+            return 0
+        ctx.section("Kensan Linux 0.0.6 Themes")
+        for tid, spec in _KENSAN_THEMES.items():
+            ctx.kv(tid, f"{spec['title']} ({spec['title_ru']}) — mode={spec['mode']}, accent={spec['accent_hex']}")
+        return 0
+
+    if action == "status":
+        state = _read_active_theme_state(cfg_home)
+        if ctx.json_mode:
+            ctx.emit_json({"tool": "kensan", "action": "theme", "subaction": "status", **state})
+            return 0
+        ctx.section("Active Kensan Theme")
+        ctx.kv("Active Theme", state["active_theme"])
+        ctx.kv("Color Scheme", state["color_scheme"])
+        ctx.kv("Look & Feel", state["look_and_feel"])
+        ctx.kv("Icon Theme", state["icons"])
+        ctx.kv("Konsole Profile", state["konsole_profile"])
+        return 0
+
+    if action == "toggle":
+        cur = _read_active_theme_state(cfg_home)["active_theme"]
+        target_id = "charred" if cur == "ivory" else "ivory"
+    elif action in _THEME_ALIASES:
+        target_id = _THEME_ALIASES[action]
+    else:
+        raise KensanError(
+            f"Unknown theme action '{action}'. Use: status | list | ivory | charred | toggle"
+        )
+
+    spec = _KENSAN_THEMES[target_id]
+    planned_cmds: list[list[str]] = []
+    if which_tool("plasma-apply-lookandfeel"):
+        planned_cmds.append(["plasma-apply-lookandfeel", "-a", spec["look_and_feel"]])
+    if which_tool("plasma-apply-colorscheme"):
+        planned_cmds.append(["plasma-apply-colorscheme", spec["color_scheme"]])
+    if which_tool("plasma-apply-wallpaperimage") and Path(spec["wallpaper_path"]).is_file():
+        planned_cmds.append(["plasma-apply-wallpaperimage", spec["wallpaper_path"]])
+    if which_tool("kwriteconfig6"):
+        planned_cmds.append(
+            ["kwriteconfig6", "--file", "konsolerc", "--group", "Desktop Entry", "--key", "DefaultProfile", spec["konsole_profile"]]
+        )
+        planned_cmds.append(
+            ["kwriteconfig6", "--file", "kdeglobals", "--group", "Icons", "--key", "Theme", spec["icons"]]
+        )
+        planned_cmds.append(
+            ["kwriteconfig6", "--file", "plasmarc", "--group", "Theme", "--key", "name", "default"]
+        )
+
+    executed: list[dict[str, Any]] = []
+    gtk_updated: list[str] = []
+    if not ctx.pretend:
+        for cmd in planned_cmds:
+            res = run_capture(ctx, cmd, strip_codes=True)
+            executed.append({"command": cmd, "returncode": res.returncode})
+        gtk_updated = _set_gtk_dark_preference(cfg_home, spec["gtk_prefer_dark"])
+
+    report = {
+        "tool": "kensan",
+        "action": "theme",
+        "subaction": "apply",
+        "pretend": ctx.pretend,
+        "theme": spec,
+        "commands": planned_cmds,
+        "executed": executed,
+        "gtk_settings_updated": gtk_updated,
+    }
+    if ctx.json_mode:
+        ctx.emit_json(report)
+        return 0
+
+    if ctx.pretend:
+        ctx.info(f"Would apply theme '{target_id}' ({spec['title_ru']}):")
+        for cmd in planned_cmds:
+            ctx.kv("cmd", " ".join(cmd))
+    else:
+        ctx.ok(f"Applied theme '{target_id}': {spec['title']} ({spec['title_ru']}).")
+    return 0
 
 
 def _delegate_shortcuts(argv: list[str]) -> int:
@@ -582,6 +811,7 @@ def main(argv: list[str]) -> int:
         "audit": cmd_audit,
         "search": cmd_search,
         "info": cmd_info,
+        "theme": cmd_theme,
     }
     return dispatch[cmd](ctx, args)
 

@@ -1,0 +1,26 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "kensan@kensan-linux.org",
+                "Name": "Kensan Linux Project"
+            }
+        ],
+        "Category": "",
+        "Description": "Kensan Linux 0.0.6 Light Global Theme — Snow-White Ivory Bone & Warm Amber",
+        "Description[ru]": "Светлая глобальная тема Kensan Linux 0.0.6 — Белоснежная кость и янтарь",
+        "Id": "org.kensanlinux.ivory-bone.desktop",
+        "License": "GPL-2.0-only",
+        "Name": "Kensan Ivory Bone & Amber",
+        "Name[ru]": "Kensan Белоснежная кость и янтарь",
+        "Version": "0.0.6",
+        "Website": "https://github.com/Tiger884/kensan-linux"
+    },
+    "Keywords": "Desktop;Workspace;Appearance;Look and Feel;Kensan;Light;Ivory;Bone;Amber;",
+    "X-KPackage-Dependencies": [
+        "kns://colorschemes.knsrc/api.kde-look.org/KensanIvoryBone"
+    ],
+    "X-Plasma-APIVersion": "2",
+    "X-Plasma-MainScript": "defaults"
+}

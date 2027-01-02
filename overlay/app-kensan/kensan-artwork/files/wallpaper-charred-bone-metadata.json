@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "kensan@kensan-linux.org",
+                "Name": "Kensan Linux Project"
+            }
+        ],
+        "Id": "KensanCharredBone",
+        "License": "GPL-2.0-only",
+        "Name": "Kensan Charred Bone & Petroleum",
+        "Name[ru]": "Kensan Обугленная кость и нефть"
+    }
+}

@@ -17,7 +17,7 @@ keys = ["Meta+Return", "Ctrl+Alt+T"]
 [[bindings]]
 group = "launchers"
 kind = "service"
-component = "org.kde.falkon.desktop"
+component = "google-chrome.desktop"
 action = "_launch"
 keys = ["Meta+B"]
 

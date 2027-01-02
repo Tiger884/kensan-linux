@@ -1,0 +1,3 @@
+# Kensan Linux 0.0.6 — Google Chrome with native Qt6 Plasma theme integration, replacing Falkon default
+www-client/google-chrome qt6
+app-kensan/kensan-desktop-meta chrome -falkon

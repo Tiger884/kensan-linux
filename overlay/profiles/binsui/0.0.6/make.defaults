@@ -1,0 +1,10 @@
+# Kensan Linux 0.0.6 (binsui) — delta on top of binsui/0.0.5:
+# Dual-theme visual identity (Ivory Bone & Amber / Charred Bone & Petroleum) + branded Google Chrome (Qt6/Wayland)
+
+# Branding metadata for branding.eclass (sys-apps/baselayout >=2.18-r1, openrc >=0.63-r2)
+BRANDING_OS_VERSION="0.0.6 (binsui)"
+BRANDING_OS_VERSION_ID="0.0.6"
+BRANDING_OS_PRETTY_NAME="Kensan Linux 0.0.6 (binsui)"
+
+# Allow prebuilt Google Chrome binary license in 0.0.6 desktop profile
+ACCEPT_LICENSE="google-chrome"

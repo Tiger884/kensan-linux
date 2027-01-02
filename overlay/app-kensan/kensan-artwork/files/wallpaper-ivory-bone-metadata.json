@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "kensan@kensan-linux.org",
+                "Name": "Kensan Linux Project"
+            }
+        ],
+        "Id": "KensanIvoryBone",
+        "License": "GPL-2.0-only",
+        "Name": "Kensan Ivory Bone & Amber",
+        "Name[ru]": "Kensan Белоснежная кость и янтарь"
+    }
+}
